@@ -9,67 +9,49 @@ fn entry(target: &str) -> keyring::Result<Entry> {
     Entry::new(SERVICE, target)
 }
 
-pub fn get_deepgram_key() -> Option<String> {
-    match entry(DG_TARGET).and_then(|e| e.get_password()) {
-        Ok(k) => Some(k),
-        Err(e) => {
-            log::debug!("keyring: no deepgram key: {e}");
-            None
-        }
+fn read_key(target: &str) -> Result<Option<String>, String> {
+    match entry(target).and_then(|e| e.get_password()) {
+        Ok(value) => Ok(Some(value).filter(|k| !k.trim().is_empty())),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err(format!(
+            "Хранилище ключей недоступно ({}). Разблокируйте его и повторите попытку.",
+            crate::platform::info().credential_store
+        )),
     }
 }
 
-pub fn set_deepgram_key(k: &str) -> Result<(), String> {
-    entry(DG_TARGET)
-        .and_then(|e| e.set_password(k))
-        .map(|()| log::info!("keyring: deepgram key saved"))
+pub fn get_deepgram_key() -> Result<String, String> {
+    read_key(DG_TARGET)?.ok_or_else(|| "Добавьте ключ Deepgram в настройках".into())
+}
+
+pub fn get_openai_key() -> Result<String, String> {
+    read_key(OA_TARGET)?.ok_or_else(|| "Добавьте ключ OpenAI в настройках".into())
+}
+
+fn save_key(target: &str, provider: &str, key: &str) -> Result<(), String> {
+    entry(target)
+        .and_then(|e| e.set_password(key))
         .map_err(|e| {
-            log::error!("keyring: failed to save deepgram key: {e}");
             format!(
-                "Не удалось сохранить ключ Deepgram в {}: {e}",
+                "Не удалось сохранить ключ {provider} в {}: {e}",
                 crate::platform::info().credential_store
             )
         })
 }
 
-pub fn get_openai_key() -> Option<String> {
-    match entry(OA_TARGET).and_then(|e| e.get_password()) {
-        Ok(k) => Some(k),
-        Err(e) => {
-            log::debug!("keyring: no openai key: {e}");
-            None
-        }
-    }
+pub fn set_deepgram_key(key: &str) -> Result<(), String> {
+    save_key(DG_TARGET, "Deepgram", key)
 }
 
-pub fn set_openai_key(k: &str) -> Result<(), String> {
-    entry(OA_TARGET)
-        .and_then(|e| e.set_password(k))
-        .map(|()| log::info!("keyring: openai key saved"))
-        .map_err(|e| {
-            log::error!("keyring: failed to save openai key: {e}");
-            format!(
-                "Не удалось сохранить ключ OpenAI в {}: {e}",
-                crate::platform::info().credential_store
-            )
-        })
+pub fn set_openai_key(key: &str) -> Result<(), String> {
+    save_key(OA_TARGET, "OpenAI", key)
 }
 
 pub fn status() -> (bool, bool, Option<String>) {
-    fn available(target: &str) -> Result<bool, String> {
-        match entry(target).and_then(|e| e.get_password()) {
-            Ok(value) => Ok(!value.trim().is_empty()),
-            Err(keyring::Error::NoEntry) => Ok(false),
-            Err(e) => Err(format!(
-                "Хранилище ключей недоступно ({}): {e}. Разблокируйте его и повторите сохранение.",
-                crate::platform::info().credential_store
-            )),
-        }
-    }
-    let dg = available(DG_TARGET);
-    let oa = available(OA_TARGET);
+    let dg = read_key(DG_TARGET);
+    let oa = read_key(OA_TARGET);
     let error = dg.as_ref().err().or_else(|| oa.as_ref().err()).cloned();
-    (dg.unwrap_or(false), oa.unwrap_or(false), error)
+    (matches!(dg, Ok(Some(_))), matches!(oa, Ok(Some(_))), error)
 }
 
 fn migrated_config(
@@ -92,7 +74,10 @@ fn migrated_config(
 }
 pub fn migrate_legacy_keys() {
     let _guard = crate::config::CONFIG_LOCK.lock().unwrap();
-    let cfg = crate::config::load();
+    let Ok(cfg) = crate::config::load() else {
+        // Startup and get_config report the read error. Leave this profile intact.
+        return;
+    };
     let migrated = migrated_config(&cfg, set_deepgram_key, set_openai_key);
     if migrated.deepgram_key != cfg.deepgram_key || migrated.openai_key != cfg.openai_key {
         if let Err(e) = crate::config::save(&migrated) {

@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { desktop } from "./api";
 import App from "./App";
+import { useConfig } from "./hooks";
 import DesktopFrame from "./DesktopFrame";
 import Overlay from "./Overlay";
 import "./styles.css";
@@ -34,16 +35,17 @@ class ErrorBoundary extends React.Component<
     return this.props.children;
   }
 }
+function MainWindow() {
+  const { config, error } = useConfig();
+  return (
+    <DesktopFrame config={config}>
+      <App config={config} configError={error} />
+    </DesktopFrame>
+  );
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <ErrorBoundary>
-      {overlay ? (
-        <Overlay />
-      ) : (
-        <DesktopFrame>
-          <App />
-        </DesktopFrame>
-      )}
-    </ErrorBoundary>
+    <ErrorBoundary>{overlay ? <Overlay /> : <MainWindow />}</ErrorBoundary>
   </React.StrictMode>,
 );

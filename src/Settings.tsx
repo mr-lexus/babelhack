@@ -1,31 +1,31 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { memo, useEffect, useState, type CSSProperties } from "react";
 import { command, desktop, errorText } from "./api";
 import { Icon } from "./Icon";
-import { DEFAULT_CONFIG, DEFAULT_PLATFORM, LANGUAGES } from "./types";
+import { LANGUAGES } from "./types";
 import type { ConfigStatus, OutputDevice } from "./types";
 
-export default function Settings({
+export default memo(function Settings({
   config,
   active,
   onSaved,
 }: {
-  config: ConfigStatus | null;
+  config: ConfigStatus;
   active: boolean;
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState<ConfigStatus>(config ?? DEFAULT_CONFIG);
+  const [draft, setDraft] = useState(config);
   const [keys, setKeys] = useState({ deepgram: "", openai: "" });
   const [devices, setDevices] = useState<OutputDevice[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const platform = config?.platform ?? DEFAULT_PLATFORM;
+  const { platform } = config;
   const selectedDevice = devices.find(
     (d) => d.id === draft.audio_device || d.name === draft.audio_device,
   );
   const [autostart, setAutostart] = useState(false);
   useEffect(() => {
-    if (config && !dirty) setDraft(config);
+    if (!dirty) setDraft(config);
   }, [config, dirty]);
   useEffect(() => {
     void command<OutputDevice[]>("list_output_devices")
@@ -64,7 +64,7 @@ export default function Settings({
   }
   return (
     <form className="settings-layout" onSubmit={save}>
-      <div className="settings-main">
+      <fieldset className="settings-main" disabled={busy}>
         {active && (
           <div className="banner subtle">
             <Icon name="info" size={18} />
@@ -75,7 +75,7 @@ export default function Settings({
             </span>
           </div>
         )}
-        {config?.credential_error && (
+        {config.credential_error && (
           <div className="banner error" role="alert">
             {config.credential_error}
           </div>
@@ -99,8 +99,8 @@ export default function Settings({
             <label className="field">
               <span>
                 Deepgram API key{" "}
-                <b className={config?.has_deepgram ? "key-ok" : "key-missing"}>
-                  {config?.has_deepgram ? "Сохранён" : "Не задан"}
+                <b className={config.has_deepgram ? "key-ok" : "key-missing"}>
+                  {config.has_deepgram ? "Сохранён" : "Не задан"}
                 </b>
               </span>
               <input
@@ -110,7 +110,7 @@ export default function Settings({
                 value={keys.deepgram}
                 disabled={!desktop}
                 placeholder={
-                  config?.has_deepgram
+                  config.has_deepgram
                     ? "Оставьте пустым, чтобы сохранить ключ"
                     : "Вставьте ключ Deepgram"
                 }
@@ -124,8 +124,8 @@ export default function Settings({
             <label className="field">
               <span>
                 OpenAI API key{" "}
-                <b className={config?.has_openai ? "key-ok" : "key-missing"}>
-                  {config?.has_openai ? "Сохранён" : "Не задан"}
+                <b className={config.has_openai ? "key-ok" : "key-missing"}>
+                  {config.has_openai ? "Сохранён" : "Не задан"}
                 </b>
               </span>
               <input
@@ -135,7 +135,7 @@ export default function Settings({
                 value={keys.openai}
                 disabled={!desktop}
                 placeholder={
-                  config?.has_openai
+                  config.has_openai
                     ? "Оставьте пустым, чтобы сохранить ключ"
                     : "Вставьте ключ OpenAI"
                 }
@@ -350,7 +350,7 @@ export default function Settings({
               <p>Перевод продолжает работать, когда главное окно скрыто.</p>
             </div>
           </div>
-          {desktop && !config?.tray_available && (
+          {desktop && !config.tray_available && (
             <div className="inline-note">
               Системный трей недоступен. Окно сворачивается и закрывается
               обычным способом.
@@ -367,7 +367,7 @@ export default function Settings({
             <input
               type="checkbox"
               checked={draft.close_to_tray ?? true}
-              disabled={desktop && !config?.tray_available}
+              disabled={desktop && !config.tray_available}
               onChange={(e) => field("close_to_tray", e.target.checked)}
             />
           </label>
@@ -382,7 +382,7 @@ export default function Settings({
             <input
               type="checkbox"
               checked={draft.minimize_to_tray ?? false}
-              disabled={desktop && !config?.tray_available}
+              disabled={desktop && !config.tray_available}
               onChange={(e) => field("minimize_to_tray", e.target.checked)}
             />
           </label>
@@ -495,8 +495,8 @@ export default function Settings({
             Компактный вид истории
           </button>
         </section>
-      </div>
-      <aside className="settings-preview">
+      </fieldset>
+      <fieldset className="settings-preview" disabled={busy}>
         <section className="settings-section">
           <div className="settings-section-heading">
             <span className="setting-icon">
@@ -751,7 +751,7 @@ export default function Settings({
               " В Wayland положение, режим поверх окон и глобальные сочетания определяет оконный менеджер. Используйте кнопку в главном окне."}
           </p>
         </section>
-      </aside>
+      </fieldset>
       <div className="save-bar">
         <span>
           {dirty ? "Есть несохранённые изменения" : "Настройки актуальны"}
@@ -759,7 +759,7 @@ export default function Settings({
         <button
           type="submit"
           className="button primary"
-          disabled={busy || !config || !dirty}
+          disabled={busy || !dirty}
         >
           <Icon name="check" size={17} />
           {busy ? "Сохранение…" : "Сохранить настройки"}
@@ -767,4 +767,4 @@ export default function Settings({
       </div>
     </form>
   );
-}
+});

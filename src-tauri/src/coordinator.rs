@@ -111,7 +111,7 @@ pub async fn run(
                 Work::Preview(s) => (None, s),
             };
             if let Some(id) = id {
-                let cached = cache.lock().unwrap().clone();
+                let cached = cache.lock().unwrap().take();
                 if let Some((_, text)) = cached.filter(|(s, _)| same_source(s, &snapshot)) {
                     rt.complete(id, Ok(text));
                     return;
@@ -121,10 +121,11 @@ pub async fn run(
                 translate::translate(&snapshot, client, rt, id.is_none())
             })
             .await
-            .map_err(|e| format!("{e:#}"));
+            // Provider error bodies can include private request data. Persist
+            // only our own context and the HTTP status, never the source chain.
+            .map_err(translation_error);
             if let Some(id) = id {
                 rt.complete(id, result);
-                *cache.lock().unwrap() = None;
             } else if let Ok(text) = result {
                 *cache.lock().unwrap() = Some((snapshot, text));
             }
@@ -133,6 +134,17 @@ pub async fn run(
         }
     })
     .await;
+}
+
+fn translation_error(error: anyhow::Error) -> String {
+    use async_openai::error::OpenAIError;
+    if let Some(OpenAIError::ApiError(api)) = error.downcast_ref::<OpenAIError>() {
+        return format!(
+            "OpenAI: ошибка HTTP {}. Проверьте ключ, модель и баланс.",
+            api.status_code.as_u16()
+        );
+    }
+    error.to_string()
 }
 
 // One bounded retry for transient failures, never an unbounded SDK retry loop
@@ -194,9 +206,14 @@ mod tests {
                 committed: String::new(),
                 current: "Repeated sentence.".into(),
                 is_final: true,
-                word_start: None,
             },
         }
+    }
+
+    #[test]
+    fn translation_error_omits_private_source_chain() {
+        let error = anyhow::anyhow!("sensitive provider response").context("OpenAI: ошибка сети");
+        assert_eq!(translation_error(error), "OpenAI: ошибка сети");
     }
 
     #[tokio::test]
@@ -239,7 +256,7 @@ mod tests {
             source_language: "en".into(),
             target_language: "ru".into(),
             glossary: String::new(),
-            ..crate::config::load()
+            ..crate::config::load().unwrap()
         };
         let client =
             translate::client(crate::secure::get_openai_key().expect("OpenAI key required"));
@@ -372,7 +389,7 @@ mod tests {
             source_language: "en".into(),
             target_language: "ru".into(),
             glossary: String::new(),
-            ..crate::config::load()
+            ..crate::config::load().unwrap()
         };
         let metrics = crate::metrics::Metrics::new();
         let (tx, rx) = mpsc::channel(8);

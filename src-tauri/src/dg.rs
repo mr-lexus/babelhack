@@ -120,11 +120,29 @@ pub async fn run(
     }
 }
 
-fn publish(snapshot: SourceSnapshot, jobs: &mpsc::Sender<Job>, rt: &Runtime) -> anyhow::Result<()> {
-    rt.update(|v| v.source = snapshot.current.clone());
-    if !snapshot.is_final {
-        return Ok(());
-    }
+fn publish(
+    snapshot: SourceSnapshot,
+    reconciler: &TranscriptReconciler,
+    jobs: &mpsc::Sender<Job>,
+    previews: &watch::Sender<Option<SourceSnapshot>>,
+    rt: &Runtime,
+) -> anyhow::Result<()> {
+    // A new sentence can commit its predecessor and have its own interim.
+    // Send only the most recent source to the windows, once per ASR update.
+    let preview = if snapshot.is_final {
+        let next = reconciler.preview();
+        rt.update(|v| v.source = next.as_ref().unwrap_or(&snapshot).current.clone());
+        enqueue(snapshot, jobs, rt)?;
+        next
+    } else {
+        rt.update(|v| v.source = snapshot.current.clone());
+        Some(snapshot)
+    };
+    previews.send_replace(preview);
+    Ok(())
+}
+
+fn enqueue(snapshot: SourceSnapshot, jobs: &mpsc::Sender<Job>, rt: &Runtime) -> anyhow::Result<()> {
     let id = rt.add_source(&snapshot.current);
     if let Err(e) = jobs.try_send(Job { id, snapshot }) {
         rt.complete(
@@ -198,10 +216,7 @@ async fn run_session(
                             Response::Other => None,
                         };
                         if let Some(snapshot) = snapshot {
-                            if let Err(e) = publish(snapshot, jobs, rt) { break Err(e); }
-                            let preview = reconciler.preview();
-                            if let Some(ref p) = preview { rt.update(|v| v.source = p.current.clone()); }
-                            previews.send_replace(preview);
+                            if let Err(e) = publish(snapshot, &reconciler, jobs, previews, rt) { break Err(e); }
                         }
                     },
                     Some(Ok(Message::Close(_))) | None => break if stopping { Ok(()) } else { Err(anyhow!("Deepgram закрыл соединение")) },
@@ -215,12 +230,8 @@ async fn run_session(
                     if let Err(e) = send(&mut socket, Message::Text(r#"{"type":"KeepAlive"}"#.into())).await { break Err(e); }
                     last_send = tokio::time::Instant::now();
                 }
-                let due = reconciler.flush_due();
-                if let Some(snapshot) = due {
-                    if let Err(e) = publish(snapshot, jobs, rt) { break Err(e); }
-                    let preview = reconciler.preview();
-                            if let Some(ref p) = preview { rt.update(|v| v.source = p.current.clone()); }
-                            previews.send_replace(preview);
+                if let Some(snapshot) = reconciler.flush_due() {
+                    if let Err(e) = publish(snapshot, &reconciler, jobs, previews, rt) { break Err(e); }
                 }
             }
         }
@@ -228,9 +239,9 @@ async fn run_session(
     // This task owns the socket: cancelling it drops the actual connection, with
     // no detached SDK workers or keep-alive tasks surviving session shutdown.
     let _ = tokio::time::timeout(Duration::from_millis(500), socket.close(None)).await;
-    if let Some(snapshot) = reconciler.flush() {
-        publish(snapshot, jobs, rt)?;
-    }
+    let remaining = reconciler
+        .flush()
+        .map(|snapshot| enqueue(snapshot, jobs, rt));
     previews.send_replace(None);
     if let Some(interim) = reconciler.take_interim() {
         let id = rt.add_source(&interim);
@@ -239,6 +250,7 @@ async fn run_session(
             Err("Распознавание прервано: это предварительный текст, требующий проверки.".into()),
         );
     }
+    remaining.transpose()?;
     outcome
 }
 
@@ -298,7 +310,7 @@ mod tests {
             source_language: "en".into(),
             target_language: "ru".into(),
             glossary: String::new(),
-            ..crate::config::load()
+            ..crate::config::load().unwrap()
         };
         let key = crate::secure::get_deepgram_key().expect("Deepgram key required");
         let mut request = stream_url(&cfg).into_client_request().unwrap();

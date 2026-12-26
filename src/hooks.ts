@@ -8,17 +8,21 @@ export function useConfig() {
   const [error, setError] = useState("");
   useEffect(() => {
     let disposed = false;
-    const refresh = () =>
-      command<ConfigStatus>("get_config")
+    let revision = 0;
+    const refresh = () => {
+      if (disposed) return;
+      const request = ++revision;
+      return command<ConfigStatus>("get_config")
         .then((c) => {
-          if (!disposed) {
+          if (!disposed && request === revision) {
             setConfig(c);
             setError("");
           }
         })
         .catch((e) => {
-          if (!disposed) setError(errorText(e));
+          if (!disposed && request === revision) setError(errorText(e));
         });
+    };
     const sub = on("config-changed", refresh);
     void sub.then(refresh).catch((e) => setError(errorText(e)));
     return () => {

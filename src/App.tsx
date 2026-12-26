@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { command, desktop, errorText, on } from "./api";
-import { duration, useConfig, useSession } from "./hooks";
+import { duration, useSession } from "./hooks";
+import Transcript from "./Transcript";
 import { BrandMark } from "./BrandMark";
 import { version } from "../package.json";
 import { Icon } from "./Icon";
 import Settings from "./Settings";
 import { DEFAULT_PLATFORM, LANGUAGES } from "./types";
-import type { MetricsPayload, SessionRecord, SessionSummary } from "./types";
+import type {
+  ConfigStatus,
+  MetricsPayload,
+  SessionRecord,
+  SessionSummary,
+} from "./types";
 import { exportRecord } from "./export";
 
 type Page = "live" | "history" | "settings";
@@ -17,31 +23,48 @@ const statusLabels: Record<string, string> = {
   reconnecting: "Переподключение",
   error: "Нужна проверка",
   stopping: "Завершение",
+  demo_complete: "Демо завершено",
 };
 
-export default function App() {
+function SessionTimer({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <span className="timer">{duration(now - startedAt)}</span>;
+}
+
+export default function App({
+  config,
+  configError,
+}: {
+  config: ConfigStatus | null;
+  configError: string;
+}) {
   const { state, error: sessionError } = useSession();
-  const { config, error: configError } = useConfig();
   const [page, setPage] = useState<Page>("live");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
   const demo = state.demo;
-  const [record, setRecord] = useState<SessionRecord | null>(null);
+  const demoComplete = state.status === "demo_complete";
+  const [loadedRecord, setRecord] = useState<SessionRecord | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
   const [historyQuery, setHistoryQuery] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
   const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
   const [diagnostics, setDiagnostics] = useState(false);
-  const [now, setNow] = useState(Date.now());
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const settingsSaved = useCallback(() => setNotice("Настройки сохранены"), []);
   const platform = config?.platform ?? DEFAULT_PLATFORM;
   const ready = !!config?.has_deepgram && !!config?.has_openai;
-  const recordId = page === "history" ? selected : state.session_id;
+  const recordId =
+    page === "history" ? selected : page === "live" ? state.session_id : null;
+  const record = loadedRecord?.id === recordId ? loadedRecord : null;
 
   useEffect(() => {
     const subs = [
@@ -55,47 +78,69 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+    if (page !== "history") return;
+    let disposed = false;
+    // A long directory scan may return after an update to the live session.
+    const pending = new Map<string, SessionSummary>();
+    let loading = true;
+    const sub = on<SessionSummary | null>("history-changed", (summary) => {
+      if (!summary || disposed) return;
+      if (loading) pending.set(summary.id, summary);
+      else
+        setSessions((list) => [
+          summary,
+          ...list.filter((s) => s.id !== summary.id),
+        ]);
+    });
+    void sub
+      .then(() => command<SessionSummary[]>("list_sessions"))
+      .then((list) => {
+        if (disposed) return;
+        loading = false;
+        setSessions([
+          ...Array.from(pending.values()).reverse(),
+          ...list.filter((s) => !pending.has(s.id)),
+        ]);
+      })
+      .catch((e) => {
+        if (!disposed) setError(errorText(e));
+      });
+    return () => {
+      disposed = true;
+      void sub.then((fn) => fn()).catch(() => {});
+    };
+  }, [page]);
   useEffect(() => {
+    if (!recordId) return;
     let disposed = false;
     let revision = 0;
     const refresh = async () => {
+      if (disposed) return;
       const request = ++revision;
       try {
-        const [list, current] = await Promise.all([
-          page === "history"
-            ? command<SessionSummary[]>("list_sessions")
-            : Promise.resolve(null),
-          recordId
-            ? command<SessionRecord>("get_session", { id: recordId })
-            : Promise.resolve(null),
-        ]);
-        if (!disposed && request === revision) {
-          if (list) setSessions(list);
-          setRecord(current);
-        }
+        const current = await command<SessionRecord>("get_session", {
+          id: recordId,
+        });
+        if (!disposed && request === revision) setRecord(current);
       } catch (e) {
-        if (!disposed) setError(errorText(e));
+        if (!disposed && request === revision) setError(errorText(e));
       }
     };
-    setRecord(null);
+    if (recordId !== state.session_id) {
+      void refresh();
+      return () => {
+        disposed = true;
+      };
+    }
     const sub = on("history-changed", refresh);
     void sub.then(refresh).catch((e) => setError(errorText(e)));
     return () => {
       disposed = true;
       void sub.then((fn) => fn()).catch(() => {});
     };
-  }, [recordId, page]);
+  }, [recordId, state.session_id]);
   useEffect(() => {
-    if (autoScroll && page === "live") {
-      const feed = bottom.current?.parentElement;
-      feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" });
-    }
-  }, [record?.entries.length, autoScroll, page]);
-  useEffect(() => {
-    if (!diagnostics) return;
+    if (!diagnostics || page !== "live") return;
     const refresh = () =>
       command<MetricsPayload>("get_metrics")
         .then(setMetrics)
@@ -103,7 +148,7 @@ export default function App() {
     void refresh();
     const t = setInterval(refresh, 2000);
     return () => clearInterval(t);
-  }, [diagnostics]);
+  }, [diagnostics, page, state.session_id]);
   useEffect(() => {
     if (notice) {
       const t = setTimeout(() => setNotice(""), 4500);
@@ -124,7 +169,6 @@ export default function App() {
   }
   async function start(isDemo: boolean) {
     setPage("live");
-    setQuery("");
     await act("start_session", { title, demo: isDemo });
   }
   async function copy() {
@@ -157,18 +201,23 @@ export default function App() {
       setBusy(false);
     }
   }
-  const entries = (record?.entries ?? []).filter((e) =>
-    (e.source + " " + e.translation)
-      .toLocaleLowerCase()
-      .includes(query.toLocaleLowerCase()),
-  );
-  const elapsed = record?.ended_at
-    ? record.ended_at - record.started_at
-    : state.started_at
-      ? now - state.started_at
-      : 0;
   const displayedError = error || sessionError || configError;
   const active = state.active;
+  const sourceLanguage = active
+    ? state.source_language
+    : (config?.source_language ?? "en");
+  const targetLanguage = active
+    ? state.target_language
+    : (config?.target_language ?? "ru");
+  const lastCue = state.cues.at(-1);
+  const untranslated = !state.current && lastCue?.untranslated;
+  const historySearch = historyQuery.trim().toLocaleLowerCase();
+  const matches =
+    page === "history" && historySearch
+      ? sessions.filter((s) =>
+          s.title.toLocaleLowerCase().includes(historySearch),
+        )
+      : sessions;
   const titleLabel =
     page === "live"
       ? "Живой перевод"
@@ -190,9 +239,7 @@ export default function App() {
           <span className="brand-mark">
             <BrandMark size={40} />
           </span>
-          <span>
-            babel<span className="brand-sub">HACK</span>
-          </span>
+          <span>Babel Hack</span>
         </a>
         <div className="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
         <nav aria-label="Основная навигация">
@@ -210,7 +257,6 @@ export default function App() {
               title={label}
               onClick={() => {
                 setPage(id);
-                setQuery("");
               }}
             >
               <Icon name={icon} />
@@ -252,7 +298,7 @@ export default function App() {
           <div
             className={
               "status-badge " +
-              (active && !state.paused ? "active" : "") +
+              (active && !state.paused && !demoComplete ? "active" : "") +
               (state.status === "error" ? " danger" : "")
             }
           >
@@ -306,9 +352,11 @@ export default function App() {
             <div className="banner error" role="alert">
               <Icon name="info" size={18} />
               <span>{displayedError}</span>
-              <button aria-label="Скрыть ошибку" onClick={() => setError("")}>
-                <Icon name="close" size={16} />
-              </button>
+              {error && (
+                <button aria-label="Скрыть ошибку" onClick={() => setError("")}>
+                  <Icon name="close" size={16} />
+                </button>
+              )}
             </div>
           )}
           {state.message && page === "live" && (
@@ -323,11 +371,13 @@ export default function App() {
             </div>
           )}
           <div hidden={page !== "settings"}>
-            <Settings
-              config={config}
-              active={active}
-              onSaved={() => setNotice("Настройки сохранены")}
-            />
+            {config && (
+              <Settings
+                config={config}
+                active={active}
+                onSaved={settingsSaved}
+              />
+            )}
           </div>
           {page === "live" && (
             <>
@@ -370,34 +420,12 @@ export default function App() {
                     </span>
                     <div>
                       <small>ЯЗЫК РЕЧИ</small>
-                      <strong>
-                        {
-                          LANGUAGES[
-                            active
-                              ? (record?.source_language ??
-                                (demo
-                                  ? "en"
-                                  : (config?.source_language ?? "en")))
-                              : (config?.source_language ?? "en")
-                          ]
-                        }
-                      </strong>
+                      <strong>{LANGUAGES[sourceLanguage]}</strong>
                     </div>
                     <Icon name="arrow" size={18} />
                     <div>
                       <small>ПЕРЕВОД</small>
-                      <strong>
-                        {
-                          LANGUAGES[
-                            active
-                              ? (record?.target_language ??
-                                (demo
-                                  ? "ru"
-                                  : (config?.target_language ?? "ru")))
-                              : (config?.target_language ?? "ru")
-                          ]
-                        }
-                      </strong>
+                      <strong>{LANGUAGES[targetLanguage]}</strong>
                     </div>
                     <button
                       className="icon-button"
@@ -458,10 +486,14 @@ export default function App() {
                   <div className="control-buttons">
                     {active ? (
                       <>
-                        <span className="timer">{duration(elapsed)}</span>
+                        {!demoComplete && state.started_at !== null && (
+                          <SessionTimer startedAt={state.started_at} />
+                        )}
                         <button
                           className="button secondary"
-                          disabled={busy || state.status === "stopping"}
+                          disabled={
+                            busy || demoComplete || state.status === "stopping"
+                          }
                           onClick={() =>
                             void act(
                               state.paused ? "resume_session" : "pause_session",
@@ -511,54 +543,60 @@ export default function App() {
                   <div className="card-label">
                     <span>
                       <span className="language-code">
-                        {(active
+                        {(state.session_id
                           ? state.source_language
-                          : (config?.source_language ?? "en")
+                          : sourceLanguage
                         ).toUpperCase()}
                       </span>
                       Речь собеседника
                     </span>
-                    {active && !state.paused && (
+                    {active && !state.paused && !demoComplete && (
                       <span className="tiny-live">LIVE</span>
                     )}
                   </div>
                   <p className={state.source ? "" : "placeholder"}>
                     {state.source ||
-                      (state.paused
-                        ? "Захват звука на паузе"
-                        : active
-                          ? "Ожидаю речь собеседника…"
-                          : "Здесь появится распознанная речь")}
+                      (demoComplete
+                        ? "Все фразы демо показаны"
+                        : state.paused
+                          ? "Захват звука на паузе"
+                          : active
+                            ? "Ожидаю речь собеседника…"
+                            : "Здесь появится распознанная речь")}
                   </p>
                   <div className="card-foot">
                     <Icon name="wave" size={15} />
-                    {active
-                      ? "Распознавание в реальном времени"
-                      : "Аудио из Zoom, Teams, браузера и других приложений"}
+                    {demo && state.session_id
+                      ? "Демонстрация без захвата звука"
+                      : active
+                        ? "Распознавание в реальном времени"
+                        : "Аудио из Zoom, Teams, браузера и других приложений"}
                   </div>
                 </div>
                 <div className="live-card translated-card">
                   <div className="card-label">
                     <span>
                       <span className="language-code">
-                        {(active
-                          ? state.target_language
-                          : (config?.target_language ?? "ru")
+                        {(state.session_id
+                          ? untranslated
+                            ? state.source_language
+                            : state.target_language
+                          : targetLanguage
                         ).toUpperCase()}
                       </span>
-                      Перевод
+                      {untranslated
+                        ? "Оригинал · перевод недоступен"
+                        : "Перевод"}
                     </span>
-                    <span className="translated-label">
-                      <Icon name="globe" size={13} /> AI
-                    </span>
+                    {!untranslated && (
+                      <span className="translated-label">
+                        <Icon name="globe" size={13} /> AI
+                      </span>
+                    )}
                   </div>
-                  <p
-                    className={
-                      state.current || state.lines.length ? "" : "placeholder"
-                    }
-                  >
+                  <p className={state.current || lastCue ? "" : "placeholder"}>
                     {state.current ||
-                      state.lines.at(-1) ||
+                      lastCue?.text ||
                       (active
                         ? "Перевод появится после первой фразы…"
                         : "Смысл разговора — на вашем языке")}
@@ -604,53 +642,52 @@ export default function App() {
                     <Icon name="arrow" size={16} />
                   </button>
                 </div>
+              ) : matches.length === 0 ? (
+                <div className="no-results">Сессий с таким названием нет.</div>
               ) : (
                 <div className="session-list">
-                  {sessions
-                    .filter((s) =>
-                      s.title
-                        .toLowerCase()
-                        .includes(historyQuery.toLowerCase()),
-                    )
-                    .map((s) => (
-                      <div
-                        className={
-                          "session-row " + (selected === s.id ? "selected" : "")
-                        }
-                        key={s.id}
+                  {matches.map((s) => (
+                    <div
+                      className={
+                        "session-row " + (selected === s.id ? "selected" : "")
+                      }
+                      key={s.id}
+                    >
+                      <button onClick={() => setSelected(s.id)}>
+                        <span className="session-row-icon">
+                          <Icon name="history" size={20} />
+                        </span>
+                        <span>
+                          <strong>{s.title}</strong>
+                          <small>
+                            {new Date(s.started_at).toLocaleString("ru-RU", {
+                              day: "numeric",
+                              month: "long",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            · Фраз: {s.entry_count}
+                          </small>
+                        </span>
+                        <span className="row-languages">
+                          {s.source_language.toUpperCase()} →{" "}
+                          {s.target_language.toUpperCase()}
+                        </span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label={"Удалить сессию " + s.title}
+                        disabled={active && state.session_id === s.id}
+                        onClick={() => {
+                          setDeleteId(s.id);
+                          deleteDialog.current?.showModal();
+                        }}
                       >
-                        <button onClick={() => setSelected(s.id)}>
-                          <span className="session-row-icon">
-                            <Icon name="history" size={20} />
-                          </span>
-                          <span>
-                            <strong>{s.title}</strong>
-                            <small>
-                              {new Date(s.started_at).toLocaleString("ru-RU", {
-                                day: "numeric",
-                                month: "long",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}{" "}
-                              · {s.entry_count} фраз
-                            </small>
-                          </span>
-                          <span className="row-languages">
-                            {s.source_language.toUpperCase()} →{" "}
-                            {s.target_language.toUpperCase()}
-                          </span>
-                          <Icon name="chevron" size={16} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          aria-label={"Удалить сессию " + s.title}
-                          disabled={active && state.session_id === s.id}
-                          onClick={() => setDeleteId(s.id)}
-                        >
-                          <Icon name="trash" size={16} />
-                        </button>
-                      </div>
-                    ))}
+                        <Icon name="trash" size={16} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
@@ -713,17 +750,6 @@ export default function App() {
                   </details>
                 </div>
               </div>
-              {page === "live" && !!record?.entries.length && (
-                <div className="search transcript-search">
-                  <Icon name="search" size={16} />
-                  <input
-                    aria-label="Поиск по разговору"
-                    placeholder="Поиск по оригиналу и переводу…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
-              )}
               {!record?.entries.length ? (
                 <div className="empty-state transcript-empty">
                   <div className="empty-wave">
@@ -751,54 +777,30 @@ export default function App() {
                   )}
                 </div>
               ) : (
-                <div
-                  className="transcript-scroll"
-                  style={
-                    {
-                      "--history-font-size":
-                        (config?.history_font_size ?? 13) + "px",
-                      "--history-line-height":
-                        config?.history_line_height ?? 1.25,
-                      "--history-entry-spacing":
-                        (config?.history_entry_spacing ?? 8) + "px",
-                    } as CSSProperties
-                  }
-                >
-                  {entries.length === 0 && (
-                    <div className="no-results">
-                      Ничего не найдено. Попробуйте другое слово.
-                    </div>
-                  )}
-                  {entries.map((e) => (
-                    <article className="transcript-entry" key={e.id}>
-                      <time>{duration(e.timestamp_ms)}</time>
-                      <div>
-                        <p className="entry-source">{e.source}</p>
-                        <p
-                          className={
-                            "entry-translation " +
-                            (e.error ? "entry-error" : "")
-                          }
-                        >
-                          {e.translation || e.error || "Перевожу…"}
-                        </p>
-                      </div>
-                    </article>
-                  ))}
-                  <div ref={bottom} />
-                </div>
+                <Transcript
+                  key={record.id}
+                  entries={record.entries}
+                  config={config}
+                  autoScroll={page === "live" && autoScroll}
+                />
               )}
               <div className="transcript-footer">
                 <span>
                   <Icon name="shield" size={14} />
-                  {demo && state.session_id === record?.id
-                    ? "Демо не сохраняется на диск"
-                    : (record ? state.save_history : config?.save_history)
-                      ? "История сохраняется локально"
-                      : "Сохранение истории выключено"}
+                  {page === "history"
+                    ? "История сохранена на этом компьютере"
+                    : demo
+                      ? "Демо не сохраняется на диск"
+                      : (
+                            state.session_id
+                              ? state.save_history
+                              : config?.save_history
+                          )
+                        ? "История сохраняется локально"
+                        : "Сохранение истории выключено"}
                 </span>
                 <span>
-                  {active
+                  {page === "live" && active && !demo
                     ? "Аудио → Deepgram · Текст → OpenAI"
                     : "Аудиозапись на диск не ведётся"}
                 </span>
@@ -862,53 +864,54 @@ export default function App() {
           {notice}
         </div>
       )}
-      {deleteId && (
-        <div className="modal-backdrop">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-title"
-            className="confirm-dialog"
+      <dialog
+        ref={deleteDialog}
+        aria-labelledby="delete-title"
+        className="confirm-dialog"
+        onClose={() => setDeleteId(null)}
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
+      >
+        <h2 id="delete-title">Удалить эту сессию?</h2>
+        <p>
+          Локальная история этого разговора будет удалена. Экспортированные
+          файлы сохранятся.
+        </p>
+        <div>
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={() => deleteDialog.current?.close()}
           >
-            <h2 id="delete-title">Удалить эту сессию?</h2>
-            <p>
-              Локальная история этого разговора будет удалена. Экспортированные
-              файлы сохранятся.
-            </p>
-            <div>
-              <button
-                autoFocus
-                className="button secondary"
-                onClick={() => setDeleteId(null)}
-              >
-                Отмена
-              </button>
-              <button
-                className="button stop"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await command("delete_session", { id: deleteId });
-                    setSessions((s) => s.filter((v) => v.id !== deleteId));
-                    if (selected === deleteId) {
-                      setSelected(null);
-                      setRecord(null);
-                    }
-                    setDeleteId(null);
-                  } catch (e) {
-                    setError(errorText(e));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Удалить
-              </button>
-            </div>
-          </section>
+            Отмена
+          </button>
+          <button
+            className="button stop"
+            disabled={busy}
+            onClick={async () => {
+              if (!deleteId) return;
+              setBusy(true);
+              try {
+                await command("delete_session", { id: deleteId });
+                setSessions((s) => s.filter((v) => v.id !== deleteId));
+                if (selected === deleteId) {
+                  setSelected(null);
+                  setRecord(null);
+                }
+                if (state.session_id === deleteId) setTitle("");
+              } catch (e) {
+                setError(errorText(e));
+              } finally {
+                deleteDialog.current?.close();
+                setBusy(false);
+              }
+            }}
+          >
+            Удалить
+          </button>
         </div>
-      )}
+      </dialog>
     </div>
   );
 }

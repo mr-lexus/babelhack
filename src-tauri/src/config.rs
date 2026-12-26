@@ -143,7 +143,7 @@ pub fn config_path() -> std::path::PathBuf {
             return dir.join("config.json");
         }
     }
-    // Keep the pre-Babel Hack profile so upgrades retain settings and history.
+    // Keep the original profile so upgrades retain settings and history.
     dirs::config_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
         .join("interview-translator")
@@ -152,21 +152,31 @@ pub fn config_path() -> std::path::PathBuf {
 
 fn decode_config(data: &[u8]) -> Result<Config, serde_json::Error> {
     let value: serde_json::Value = serde_json::from_slice(data)?;
-    let mut cfg: Config = serde_json::from_value(value.clone())?;
+    let legacy_size = value.get("overlay_history_line_height").is_none();
+    let mut cfg: Config = serde_json::from_value(value)?;
     // Migrate the old stock size once; preserve user-selected sizes.
-    if value.get("overlay_history_line_height").is_none() && cfg.overlay_font_size == 20.0 {
+    if legacy_size && cfg.overlay_font_size == 20.0 {
         cfg.overlay_font_size = 16.0;
     }
     Ok(cfg)
 }
 
-pub fn load() -> Config {
-    match std::fs::read(config_path()) {
-        Ok(data) => decode_config(&data).unwrap_or_else(|e| {
-            log::error!("Invalid config: {e}");
-            Config::default()
+pub fn load() -> Result<Config, String> {
+    load_from(&config_path())
+}
+
+fn load_from(path: &Path) -> Result<Config, String> {
+    match std::fs::read(path) {
+        // A malformed legacy profile may still contain credentials. Never write
+        // defaults over it or echo a deserialization error containing its values.
+        Ok(data) => decode_config(&data).map_err(|_| {
+            format!(
+                "Не удалось разобрать настройки в {}. Проверьте файл и перезапустите приложение.",
+                path.display()
+            )
         }),
-        Err(_) => Config::default(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(format!("Не удалось прочитать {}: {e}", path.display())),
     }
 }
 
@@ -249,6 +259,21 @@ mod tests {
         ] {
             assert!(c.validate().is_err());
         }
+    }
+    #[test]
+    fn only_a_missing_profile_uses_defaults() {
+        let dir = std::env::temp_dir().join(format!("babelhack-read-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("config.json");
+        assert!(load_from(&path).unwrap().save_history);
+        assert!(load_from(&dir).is_err());
+        let invalid = br#"{"save_history":"sensitive-value"}"#;
+        std::fs::write(&path, invalid).unwrap();
+        let error = load_from(&path).unwrap_err();
+        assert!(!error.contains("sensitive-value"));
+        assert_eq!(std::fs::read(&path).unwrap(), invalid);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
     #[test]
     fn atomic_write_replaces_existing_file() {

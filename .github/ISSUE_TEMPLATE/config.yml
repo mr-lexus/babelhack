@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Вопрос об установке или переводе · Q&A
+    url: https://github.com/mr-lexus/babelhack/discussions/categories/q-a
+    about: Помощь с устройствами, языками, моделями и API.
+  - name: Предложить изменение · Ideas
+    url: https://github.com/mr-lexus/babelhack/discussions/categories/ideas
+    about: Опишите задачу и обсудите решение с участниками проекта.
+  - name: Сообщить об уязвимости · Security
+    url: https://github.com/mr-lexus/babelhack/security/policy
+    about: Как передать сведения об уязвимости приватно.

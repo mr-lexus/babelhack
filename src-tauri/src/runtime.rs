@@ -5,10 +5,13 @@ use crate::{
 };
 use serde::Serialize;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU32, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     Arc, Mutex,
 };
 use tauri::{AppHandle, Emitter};
+
+// Versions span sessions, including the empty snapshot after history deletion.
+static VERSION: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Serialize)]
 pub struct CaptionCue {
@@ -43,7 +46,7 @@ pub struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
-            version: 0,
+            version: VERSION.load(Ordering::Relaxed),
             active: false,
             demo: false,
             source_language: "en".into(),
@@ -67,6 +70,26 @@ impl Default for View {
     }
 }
 impl View {
+    pub fn advance(&mut self) {
+        self.version = VERSION.fetch_add(1, Ordering::Relaxed) + 1;
+    }
+
+    // A disconnected recognizer can report an untranslated tail before an
+    // earlier translation finishes. Only publish a contiguous prefix.
+    fn publish_ready(&mut self, r: &Record) {
+        let start = self.cues.last().map_or(0, |cue| cue.id as usize);
+        for entry in r.entries.iter().skip(start) {
+            let result = if let Some(error) = &entry.error {
+                Err(error.as_str())
+            } else if !entry.translation.is_empty() {
+                Ok(entry.translation.as_str())
+            } else {
+                break;
+            };
+            self.finish_caption(entry.id, &entry.source, result);
+        }
+    }
+
     fn finish_caption(&mut self, id: u64, source: &str, result: Result<&str, &str>) {
         let (text, untranslated) = match result {
             Ok(text) => {
@@ -80,7 +103,11 @@ impl View {
                 (text, false)
             }
             Err(_) => {
-                self.message = Some("Перевод: не удалось перевести фразу после попытки восстановления. Оригинал сохранён; следующие фразы продолжают переводиться.".into());
+                if self.message.is_none() {
+                    self.message = Some(
+                        "Перевод: фраза осталась без перевода. Оригинал сохранён в ленте.".into(),
+                    );
+                }
                 (source, true)
             }
         };
@@ -140,16 +167,20 @@ impl Runtime {
     pub fn update(&self, f: impl FnOnce(&mut View)) {
         let mut v = self.view.lock().unwrap();
         f(&mut v);
-        v.version += 1;
+        v.advance();
         v.paused = self.paused.load(Ordering::Relaxed);
+        self.update_audio(&mut v);
         let _ = self.app.emit("session-state", &*v);
         crate::tray::refresh(&self.app, &v);
     }
     pub fn snapshot(&self) -> View {
         let mut v = self.view.lock().unwrap().clone();
+        self.update_audio(&mut v);
+        v
+    }
+    fn update_audio(&self, v: &mut View) {
         v.audio_level = f32::from_bits(self.level.load(Ordering::Relaxed));
         v.dropped_chunks = self.dropped.load(Ordering::Relaxed);
-        v
     }
     pub fn status(&self, status: &str, message: Option<String>) {
         self.update(|v| {
@@ -170,34 +201,32 @@ impl Runtime {
         });
         self.persist(&r);
         self.update(|v| v.pending += 1);
-        let _ = self.app.emit("history-changed", ());
         id
     }
     pub fn complete(&self, id: u64, result: Result<String, String>) {
         let mut r = self.record.lock().unwrap();
-        if let Some(e) = r.entries.iter_mut().find(|e| e.id == id) {
-            match &result {
-                Ok(text) => {
-                    e.translation = text.clone();
-                    e.error = None;
-                }
-                Err(error) => {
-                    e.error = Some(error.clone());
-                }
-            }
-            self.update(|v| {
-                v.finish_caption(id, &e.source, result.as_deref().map_err(String::as_str))
-            });
+        // IDs in a live record are consecutive, starting at one.
+        let e = &mut r.entries[id as usize - 1];
+        match result {
+            Ok(text) => e.translation = text,
+            Err(error) => e.error = Some(error),
         }
+        self.update(|v| v.publish_ready(&r));
         self.persist(&r);
-        let _ = self.app.emit("history-changed", ());
     }
     pub fn persist(&self, r: &Record) {
-        if self.cfg.save_history {
-            if let Err(e) = r.save() {
-                self.update(|v| v.message = Some(e));
+        let summary = if self.cfg.save_history {
+            match r.save() {
+                Ok(()) => Some(r.summary()),
+                Err(e) => {
+                    self.update(|v| v.message = Some(e));
+                    None
+                }
             }
-        }
+        } else {
+            None
+        };
+        let _ = self.app.emit("history-changed", summary);
     }
     pub fn finish(&self) {
         self.level.store(0, Ordering::Relaxed);
@@ -211,15 +240,18 @@ impl Runtime {
         self.persist(&r);
         self.paused.store(false, Ordering::Relaxed);
         self.update(|v| {
+            v.publish_ready(&r);
             v.active = false;
             v.status = "idle".into();
+            if v.demo {
+                v.message = None;
+            }
             v.current.clear();
             v.provisional = false;
             v.translation_source.clear();
             v.pending = 0;
             v.audio_level = 0.0;
         });
-        let _ = self.app.emit("history-changed", ());
     }
 }
 
@@ -244,6 +276,37 @@ mod tests {
         assert_eq!(v.pending, 0);
         assert_eq!(v.cues.iter().map(|c| c.id).collect::<Vec<_>>(), vec![1, 2]);
         assert!(!v.cues[1].untranslated);
+    }
+    #[test]
+    fn interrupted_tail_waits_for_earlier_translation_and_keeps_connection_error() {
+        let mut r = Record::new(&Config::default(), "Test".into());
+        for id in 1..=2 {
+            r.entries.push(history::Entry {
+                id,
+                timestamp_ms: 0,
+                source: format!("Source {id}"),
+                translation: String::new(),
+                error: (id == 2).then(|| "Interrupted".into()),
+            });
+        }
+        let mut v = View {
+            pending: 2,
+            current: "Draft".into(),
+            message: Some("Connection lost".into()),
+            ..View::default()
+        };
+        v.publish_ready(&r);
+        assert!(v.cues.is_empty());
+        assert_eq!(v.current, "Draft");
+        r.entries[0].translation = "First".into();
+        v.publish_ready(&r);
+        v.publish_ready(&r);
+        assert_eq!(v.cues.len(), 2);
+        assert_eq!(v.cues[0].text, "First");
+        assert_eq!(v.cues[1].text, "Source 2");
+        assert!(v.cues[1].untranslated);
+        assert_eq!(v.pending, 0);
+        assert_eq!(v.message.as_deref(), Some("Connection lost"));
     }
     #[test]
     fn translation_success_does_not_clear_unrelated_status() {

@@ -41,6 +41,18 @@ impl Record {
             entries: vec![],
         }
     }
+    pub fn summary(&self) -> Summary {
+        Summary {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            started_at: self.started_at,
+            ended_at: self.ended_at,
+            source_language: self.source_language.clone(),
+            target_language: self.target_language.clone(),
+            entry_count: self.entries.len(),
+        }
+    }
+
     pub fn save(&self) -> Result<(), String> {
         config::write_json(&path(&self.id)?, self)
             .map_err(|e| format!("Не удалось сохранить историю: {e}"))
@@ -56,7 +68,7 @@ pub fn path(id: &str) -> Result<std::path::PathBuf, String> {
         .join(format!("{id}.json")))
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Summary {
     pub id: String,
     pub title: String,
@@ -88,15 +100,7 @@ pub fn list() -> Result<Vec<Summary>, String> {
                 continue;
             }
         };
-        records.push(Summary {
-            id: r.id,
-            title: r.title,
-            started_at: r.started_at,
-            ended_at: r.ended_at,
-            source_language: r.source_language,
-            target_language: r.target_language,
-            entry_count: r.entries.len(),
-        });
+        records.push(r.summary());
     }
     records.sort_by_key(|r| std::cmp::Reverse(r.started_at));
     Ok(records)

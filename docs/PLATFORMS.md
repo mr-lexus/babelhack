@@ -23,7 +23,7 @@ CI не подтверждает работу всех физических ау
 ```powershell
 npm ci
 npm run build:windows
-Get-FileHash .\BabelHack-0.7.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\BabelHack-0.8.0-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 WASAPI захватывает выбранный выход, не микрофон. Трей: левая кнопка показывает окно, правая — меню. Крестик по умолчанию скрывает главное окно; полный выход находится в меню трея.
@@ -51,12 +51,12 @@ Process tap явно создаётся для выбранного output UID, 
 DEB предназначен для совместимых Debian/Ubuntu, RPM — для совместимых RPM-дистрибутивов. AppImage всё равно требует подходящие glibc, графический стек, аудиосервис и Secret Service. Baseline сборок — Ubuntu 22.04; произвольный дистрибутив не гарантируется.
 
 ```sh
-sudo apt install ./BabelHack-0.7.0-linux-x64.deb
+sudo apt install ./BabelHack-0.8.0-linux-x64.deb
 # либо для подходящей RPM-системы:
-sudo dnf install ./BabelHack-0.7.0-linux-x64.rpm
+sudo dnf install ./BabelHack-0.8.0-linux-x64.rpm
 # либо:
-chmod +x BabelHack-0.7.0-linux-x64.AppImage
-./BabelHack-0.7.0-linux-x64.AppImage
+chmod +x BabelHack-0.8.0-linux-x64.AppImage
+./BabelHack-0.8.0-linux-x64.AppImage
 ```
 
 Для ARM64 замените `linux-x64` на `linux-arm64`. В AppImage при отсутствии FUSE можно использовать `--appimage-extract-and-run`. Нужны запущенный PulseAudio или PipeWire с pipewire-pulse, обычная пользовательская D-Bus-сессия и разблокированный Secret Service (например, GNOME Keyring). Нет перехода к открытому хранению API-ключей при недоступном хранилище.
@@ -76,7 +76,7 @@ Backend явно выбирает PulseAudio host, находит `monitor_sourc
 
 ## Данные и обновление
 
-Путь профиля и namespace ключей `interview-translator` сохранены совместимыми с версиями до переименования; точные пути — в [README](../README.md#данные-и-совместимость). Новый bundle ID — `io.github.mr-lexus.babelhack`. Старый автозапуск нужно отключить отдельно. Ключи не переносятся между ОС копированием `config.json`.
+Путь профиля и namespace ключей `interview-translator` сохранены совместимыми с версиями до переименования; точные пути — в [README](../README.md#данные-и-совместимость). Идентификатор приложения — `io.github.mr-lexus.babelhack`. Ключи не переносятся между ОС копированием `config.json`.
 
 ## Проверки перед расширением поддержки
 

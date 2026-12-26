@@ -15,7 +15,7 @@ struct TrayState {
     play: MenuItem<tauri::Wry>,
     stop: MenuItem<tauri::Wry>,
     status: MenuItem<tauri::Wry>,
-    last: Mutex<Option<(bool, bool, bool)>>,
+    last: Mutex<Option<MenuState>>,
 }
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -111,28 +111,48 @@ pub fn refresh(app: &AppHandle, view: &View) {
     let Some(tray) = app.try_state::<TrayState>() else {
         return;
     };
-    let flags = (view.active, view.paused, view.status == "stopping");
+    let menu = menu_state(view);
     let mut last = tray.last.lock().unwrap();
-    if *last == Some(flags) {
+    if *last == Some(menu) {
         return;
     }
-    *last = Some(flags);
+    *last = Some(menu);
     drop(last);
-    let (play, status, can_stop) = menu_state(flags.0, flags.1, flags.2);
-    let _ = tray.play.set_text(play);
-    let _ = tray.play.set_enabled(!flags.2);
-    let _ = tray.stop.set_enabled(can_stop);
-    let _ = tray.status.set_text(status);
+    // MenuItem setters wait for the UI thread. Never wait here while the
+    // session holds its view lock: the UI may be requesting that same view.
+    let handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || {
+        let tray = handle.state::<TrayState>();
+        let _ = tray.play.set_text(menu.play);
+        let _ = tray.play.set_enabled(menu.can_play);
+        let _ = tray.stop.set_enabled(menu.can_stop);
+        let _ = tray.status.set_text(menu.status);
+    }) {
+        log::warn!("Failed to update the tray menu: {e}");
+    }
 }
-fn menu_state(active: bool, paused: bool, stopping: bool) -> (&'static str, &'static str, bool) {
-    if stopping {
-        ("Завершение…", "Завершение сессии…", false)
-    } else if !active {
-        ("Начать перевод", "Готов к работе", false)
-    } else if paused {
-        ("Продолжить перевод", "Перевод на паузе", true)
-    } else {
-        ("Приостановить перевод", "Перевод работает", true)
+
+#[derive(Clone, Copy, PartialEq)]
+struct MenuState {
+    play: &'static str,
+    status: &'static str,
+    can_play: bool,
+    can_stop: bool,
+}
+
+fn menu_state(view: &View) -> MenuState {
+    let (play, status) = match view.status.as_str() {
+        "stopping" => ("Завершение…", "Завершение сессии…"),
+        "demo_complete" => ("Демо завершено", "Демонстрация завершена"),
+        _ if !view.active => ("Начать перевод", "Готов к работе"),
+        _ if view.paused => ("Продолжить перевод", "Перевод на паузе"),
+        _ => ("Приостановить перевод", "Перевод работает"),
+    };
+    MenuState {
+        play,
+        status,
+        can_play: !matches!(view.status.as_str(), "stopping" | "demo_complete"),
+        can_stop: view.active && view.status != "stopping",
     }
 }
 
@@ -226,5 +246,24 @@ pub fn minimize_main_window(app: AppHandle) -> Result<(), String> {
             .ok_or("Главное окно недоступно")?
             .minimize()
             .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completed_demo_can_only_be_stopped() {
+        let v = View {
+            active: true,
+            demo: true,
+            status: "demo_complete".into(),
+            ..View::default()
+        };
+        let menu = menu_state(&v);
+        assert!(menu.can_stop);
+        assert!(!menu.can_play);
+        assert_eq!(menu.status, "Демонстрация завершена");
     }
 }

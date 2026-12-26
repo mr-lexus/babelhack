@@ -1,6 +1,6 @@
 [package]
 name = "babelhack"
-version = "0.7.0"
+version = "0.8.0"
 description = "Cross-platform system audio translator with live subtitles"
 edition = "2021"
 license = "Apache-2.0"

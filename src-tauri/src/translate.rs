@@ -66,20 +66,20 @@ fn readable_prefix(text: &str) -> &str {
 /// revealed when the source sentence is committed.
 pub(crate) fn mask_unstable_tail(text: &str) -> &str {
     if text.chars().any(|c| ('\u{3000}'..='\u{9fff}').contains(&c)) {
-        let chars: Vec<_> = text.char_indices().collect();
-        return if chars.len() > 4 {
-            &text[..chars[chars.len() - 4].0]
-        } else {
-            ""
+        return text
+            .char_indices()
+            .rev()
+            .nth(3)
+            .map_or("", |(i, _)| &text[..i]);
+    }
+    let mut prefix = text.trim_end();
+    for _ in 0..2 {
+        let Some(i) = prefix.rfind(char::is_whitespace) else {
+            return "";
         };
+        prefix = prefix[..i].trim_end();
     }
-    let words: Vec<_> = text.split_whitespace().collect();
-    if words.len() <= 2 {
-        return "";
-    }
-    let last = words[words.len() - 2];
-    let offset = last.as_ptr() as usize - text.as_ptr() as usize;
-    text[..offset].trim_end()
+    prefix
 }
 
 pub fn retryable(error: &anyhow::Error) -> bool {
@@ -230,6 +230,7 @@ mod tests {
             mask_unstable_tail("Мы можем усилить волны глубокого сна"),
             "Мы можем усилить волны"
         );
+        assert_eq!(mask_unstable_tail("Одно  два\tтри  "), "Одно");
         assert_eq!(mask_unstable_tail("Да"), "");
         assert_eq!(mask_unstable_tail("Да, конечно"), "");
         assert_eq!(mask_unstable_tail("日本語の翻訳結果です"), "日本語の翻訳");
@@ -280,7 +281,6 @@ mod tests {
             committed: "Context".into(),
             current: "Hello".into(),
             is_final: true,
-            word_start: None,
         };
         let value = serde_json::to_value(build_request(&snap, &cfg).unwrap()).unwrap();
         assert!(value.get("temperature").is_none() || value["temperature"].is_null());
@@ -294,7 +294,7 @@ mod tests {
     #[ignore = "uses the saved OpenAI key; one short synthetic translation"]
     async fn live_openai_synthetic_translation() {
         let key = crate::secure::get_openai_key().expect("OpenAI key required");
-        let cfg = crate::config::load();
+        let cfg = crate::config::load().unwrap();
         let cfg = crate::config::Config {
             source_language: "en".into(),
             target_language: "ru".into(),
@@ -305,7 +305,6 @@ mod tests {
             committed: String::new(),
             current: "Could you tell me about your experience in software engineering?".into(),
             is_final: true,
-            word_start: None,
         };
         let client = Client::with_config(OpenAIConfig::new().with_api_key(key));
         let started = Instant::now();

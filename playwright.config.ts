@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+
+// Tests must serve this workspace, even when another Tauri app is running.
+const port = 1422;
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
@@ -9,7 +14,7 @@ export default defineConfig({
     ["html", { open: "never", outputFolder: "artifacts/test-report" }],
   ],
   use: {
-    baseURL: "http://127.0.0.1:1420",
+    baseURL,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
@@ -28,8 +33,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1",
-    url: "http://127.0.0.1:1420",
-    reuseExistingServer: !process.env.CI,
+    command: `npm run dev -- --host 127.0.0.1 --port ${port}`,
+    url: baseURL,
+    reuseExistingServer: false,
   },
 });

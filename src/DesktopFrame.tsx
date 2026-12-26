@@ -1,7 +1,7 @@
 import { useEffect, useState, type PropsWithChildren } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { command, desktop, errorText, on } from "./api";
-import { useConfig } from "./hooks";
+import type { ConfigStatus } from "./types";
 import { BrandMark } from "./BrandMark";
 
 const edges = [
@@ -15,8 +15,10 @@ const edges = [
   "SouthWest",
 ] as const;
 
-export default function DesktopFrame({ children }: PropsWithChildren) {
-  const { config } = useConfig();
+export default function DesktopFrame({
+  children,
+  config,
+}: PropsWithChildren<{ config: ConfigStatus | null }>) {
   const closeToTray = config?.tray_available && config.close_to_tray;
   const [maximized, setMaximized] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);

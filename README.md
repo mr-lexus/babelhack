@@ -1,12 +1,21 @@
-<p align="center"><img src="public/brand/app-icon.svg" width="88" alt="Babel Hack logo"></p>
+<p align="center"><img src="public/brand/app-icon.svg" width="68" alt=""></p>
+<h1 align="center">Babel Hack</h1>
+<p align="center">Субтитры с переводом системного звука для Windows, macOS и Linux</p>
+<p align="center">
+  <a href="https://mr-lexus.github.io/babelhack/">Сайт и аудиодемо</a> ·
+  <a href="https://github.com/mr-lexus/babelhack/releases/latest">Скачать</a> ·
+  <a href="ARCHITECTURE.md">Архитектура</a> ·
+  <a href="https://github.com/mr-lexus/babelhack/discussions">Форум</a> ·
+  <a href="https://github.com/mr-lexus/babelhack/issues">Ошибки</a>
+</p>
 
-# Babel Hack
+Babel Hack захватывает звук выбранных наушников или колонок. Оригинал и перевод появляются в отдельном окне поверх видео или звонка. Микрофон не используется.
 
-**Живой перевод поверх любого приложения.**
+```text
+Системный звук → PCM 16 кГц → Deepgram → текст фразы → OpenAI → субтитры
+```
 
-Babel Hack переводит системный звук из звонков, видео и лекций и показывает оригинал и перевод в настраиваемом оверлее. Windows, macOS Intel / Apple Silicon, Linux x64 / ARM64. Tauri 2 · Rust · React.
-
-[Сайт](https://mr-lexus.github.io/babelhack/) · [Скачать](https://github.com/mr-lexus/babelhack/releases/latest) · [Сборки и проверки](https://github.com/mr-lexus/babelhack/actions/workflows/desktop.yml) · [История изменений](CHANGELOG.md) · [Сообщить о проблеме](https://github.com/mr-lexus/babelhack/issues)
+Для перевода нужны собственные платные ключи Deepgram и OpenAI. Встроенное демо работает без ключей. Приложение написано на Rust и TypeScript с Tauri 2 и React.
 
 ![Babel Hack: демонстрационный перевод](docs/images/babelhack-demo.png)
 
@@ -20,7 +29,7 @@ Babel Hack переводит системный звук из звонков, �
 - Локальная история с поиском, копированием и экспортом TXT / Markdown / JSON.
 - API-ключи в системном хранилище, автозапуск по желанию, демо без API-запросов.
 
-Интерфейс пока на русском. Речь и перевод поддерживают выбранные в настройках языки.
+Интерфейс приложения на русском. В настройках доступны 14 языков речи и перевода. Распознавание зависит от модели Deepgram.
 
 ## Скачать и установить
 
@@ -51,15 +60,15 @@ Babel Hack переводит системный звук из звонков, �
 
 ## Данные и совместимость
 
-Для обновления с прежнего Interview Translator сохранены пути и namespace системного хранилища ключей:
+Для обновления с версии 0.7.0 или Interview Translator сохранены пути и namespace системного хранилища ключей:
 
 - Windows: `%APPDATA%\interview-translator`.
 - macOS: `~/Library/Application Support/interview-translator`.
 - Linux: `$XDG_CONFIG_HOME/interview-translator` или `~/.config/interview-translator`.
 
-В каталоге находятся `config.json`, `sessions/` и диагностический `app.log`. История не шифруется приложением; JSON на Unix записывается с правами 0600. Аудиофайлы не сохраняются. Ключи хранятся в Credential Manager / Keychain / Secret Service. `BABELHACK_DATA_DIR` задаёт другой абсолютный каталог; прежняя переменная `INTERVIEW_TRANSLATOR_DATA_DIR` также поддерживается. Эти переменные не меняют хранилище ключей.
+В каталоге находятся `config.json`, `sessions/` и диагностический `app.log`. История не шифруется приложением; JSON на Unix записывается с правами 0600. Аудиофайлы не сохраняются. Ключи хранятся в Credential Manager / Keychain / Secret Service. `BABELHACK_DATA_DIR` задаёт другой абсолютный каталог. Прежняя переменная `INTERVIEW_TRANSLATOR_DATA_DIR` тоже работает. Эти переменные не меняют хранилище ключей.
 
-Babel Hack имеет новый идентификатор приложения. Удалите прежний ярлык и отключите старый автозапуск перед включением нового; не запускайте оба приложения с одним профилем одновременно.
+Перед обновлением завершите приложение через меню трея. Не запускайте две версии с одним профилем одновременно.
 
 ## Разработка
 
@@ -71,7 +80,7 @@ npm run tauri dev
 npm run build:desktop
 ```
 
-`npm run dev` запускает браузерное демо на `http://127.0.0.1:1420`. `npm run build:windows` собирает NSIS на Windows. `npm run icons` обновляет все иконки из `public/brand/app-icon.svg`.
+`npm run dev` запускает браузерное демо на `http://127.0.0.1:1430`. Для `npm test` Playwright запускает отдельный сервер на порту `1422`. `npm run build:windows` собирает NSIS на Windows. `npm run icons` обновляет все иконки из `public/brand/app-icon.svg`.
 
 ```sh
 npm run build
@@ -89,12 +98,18 @@ CI запускает браузерные тесты, Rust-тесты и нат
 
 Сетевой перевод имеет задержку и может ошибаться. Потерянный при разрыве связи звук не восстанавливается. Нет офлайн-распознавания, захвата отдельного приложения, микрофона, диаризации или двустороннего перевода. На macOS оверлей непрозрачный; в Wayland позиционирование и режим поверх окон зависят от compositor. Для ключей на Linux нужен разблокированный Secret Service; для трея может понадобиться AppIndicator-расширение.
 
+## Вопросы и участие
+
+- В [Q&A](https://github.com/mr-lexus/babelhack/discussions/categories/q-a) можно задать вопрос об установке, звуке и настройке перевода. Предложения по развитию собираем в [Ideas](https://github.com/mr-lexus/babelhack/discussions/categories/ideas).
+- Для воспроизводимой ошибки откройте [Issue](https://github.com/mr-lexus/babelhack/issues/new/choose). Укажите версию, ОС, архитектуру и шаги воспроизведения на демо. Удалите ключи и текст личных разговоров.
+- Об уязвимостях сообщайте [приватно](SECURITY.md). Перед отправкой кода прочитайте [правила участия](CONTRIBUTING.md).
+
 ## Документация
 
 - [Архитектура](ARCHITECTURE.md), [потоковый перевод](docs/LIVE_TRANSLATION.md), [системный трей](docs/TRAY.md).
 - [Платформы](docs/PLATFORMS.md), [выпуск релиза](docs/RELEASING.md), [участие в разработке](CONTRIBUTING.md).
 - [Безопасность](SECURITY.md), [аудит](docs/AUDIT.md), [исследование аналогов](docs/COMPETITORS.md).
-- [Лендинг: разработка, изображения и публикация](docs/WEBSITE.md).
+- [Сборки и проверки](https://github.com/mr-lexus/babelhack/actions/workflows/desktop.yml), [история изменений](CHANGELOG.md), [разработка и публикация сайта](docs/WEBSITE.md).
 - `docs/legacy/` — архив прежней реализации, не инструкция к текущему выпуску.
 
 ## Лицензия

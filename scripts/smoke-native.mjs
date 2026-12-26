@@ -1,13 +1,19 @@
 import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+const profile =
+  process.env.BABELHACK_DATA_DIR || process.env.INTERVIEW_TRANSLATOR_DATA_DIR;
+if (
+  process.env.NATIVE_TEST_PROFILE !== "1" ||
+  !profile ||
+  !path.isAbsolute(profile)
+)
+  throw new Error(
+    "Set NATIVE_TEST_PROFILE=1 and an absolute BABELHACK_DATA_DIR matching the isolated app",
+  );
 const browser = await chromium.connectOverCDP(
   process.env.NATIVE_CDP_URL || "http://127.0.0.1:9224",
 );
-if (!process.env.NATIVE_TEST_PROFILE)
-  throw new Error(
-    "Set NATIVE_TEST_PROFILE=1 only for an isolated app instance",
-  );
 const pages = browser.contexts().flatMap((c) => c.pages());
 let main, overlay;
 for (const p of pages) {
@@ -151,12 +157,7 @@ await expect(main.getByLabel("Переводить на", { exact: true })).toHa
   "de",
 );
 // Only synthetic history is written, in the explicitly selected isolated profile.
-const profile = process.env.INTERVIEW_TRANSLATOR_DATA_DIR;
-if (!profile || !path.isAbsolute(profile))
-  throw new Error(
-    "An absolute INTERVIEW_TRANSLATOR_DATA_DIR matching the test app is required",
-  );
-const fixtureId = "123456789-98765";
+const fixtureId = `123456789-${process.pid}`;
 const fixture = {
   id: fixtureId,
   title: "Native smoke fixture",
@@ -185,11 +186,14 @@ await mkdir(path.join(profile, "sessions"), { recursive: true });
 await writeFile(
   path.join(profile, "sessions", fixtureId + ".json"),
   JSON.stringify(fixture),
+  { flag: "wx" },
 );
 await main
   .getByRole("button", { name: "История сессий", exact: true })
   .first()
   .click();
+await main.getByLabel("Найти сессию", { exact: true }).fill("missing-fixture");
+await expect(main.getByText("Сессий с таким названием нет.")).toBeVisible();
 await main.getByLabel("Найти сессию", { exact: true }).fill("Native smoke");
 await main
   .locator(".session-row > button:first-child")
@@ -199,9 +203,23 @@ await expect(main.locator(".transcript-entry").first()).toContainText("Прив�
 await expect(main.locator(".transcript-entry").nth(1)).toContainText(
   "Перевод был прерван",
 );
-await main
-  .getByRole("button", { name: "Удалить сессию " + fixture.title, exact: true })
-  .click();
+const search = main.getByLabel("Поиск по разговору");
+await search.fill("ПРИВЕТ");
+await expect(main.locator(".transcript-entry")).toHaveCount(1);
+await search.fill("unfinished");
+await expect(main.locator(".transcript-entry")).toHaveCount(1);
+await expect(main.locator(".transcript-entry")).toContainText(
+  "Unfinished phrase",
+);
+const remove = main.getByRole("button", {
+  name: "Удалить сессию " + fixture.title,
+  exact: true,
+});
+await remove.click();
+await main.keyboard.press("Escape");
+await expect(main.getByRole("dialog")).toHaveCount(0);
+await expect(remove).toBeFocused();
+await remove.click();
 await main
   .getByRole("dialog")
   .getByRole("button", { name: "Удалить", exact: true })
@@ -217,6 +235,36 @@ await expect
     }, fixtureId),
   )
   .toBe(false);
+// Simulate a saved last session without recording audio or using cloud APIs.
+// The demo itself must never have written this file.
+const last = await main.evaluate(() =>
+  window.__TAURI_INTERNALS__.invoke("get_session_state"),
+);
+expect(last.demo).toBe(true);
+expect(last.active).toBe(false);
+expect(last.session_id).toMatch(/^\d+-\d+$/);
+await writeFile(
+  path.join(profile, "sessions", last.session_id + ".json"),
+  JSON.stringify({ ...fixture, id: last.session_id }),
+  { flag: "wx" },
+);
+await main.evaluate(
+  (id) => window.__TAURI_INTERNALS__.invoke("delete_session", { id }),
+  last.session_id,
+);
+await expect(overlay.locator(".caption-final")).toHaveCount(0);
+await main
+  .getByRole("button", { name: "Живой перевод", exact: true })
+  .first()
+  .click();
+await expect(main.locator(".transcript-entry")).toHaveCount(0);
+await expect(main.locator(".translated-card")).not.toContainText("Спасибо");
+await expect(
+  main.evaluate(
+    (id) => window.__TAURI_INTERNALS__.invoke("get_session", { id }),
+    last.session_id,
+  ),
+).rejects.toThrow();
 console.log(
   "Native demo/pause/resume/stop, both reloads, settings persistence, history/search/delete and device enumeration: PASS",
 );

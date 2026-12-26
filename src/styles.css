@@ -164,11 +164,11 @@ kbd {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   text-decoration: none;
-  padding: 0 12px;
-  font-size: 23px;
-  letter-spacing: -0.7px;
+  padding: 0 9px;
+  font-size: 22px;
+  letter-spacing: -1px;
   font-weight: 650;
 }
 .brand-mark {
@@ -180,14 +180,6 @@ kbd {
   height: 42px;
   border-radius: 12px;
   box-shadow: 0 3px 18px #8d76f519;
-}
-.brand-sub {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 3.5px;
-  color: #a09aaf;
-  font-weight: 500;
-  margin-top: 2px;
 }
 .nav-caption {
   color: #929db2;
@@ -1065,7 +1057,10 @@ main {
   gap: 20px;
   position: relative;
 }
-.settings-main {
+.settings-layout > fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
   min-width: 0;
 }
 .settings-section {
@@ -1306,22 +1301,18 @@ main {
   gap: 9px;
   font-size: 12px;
 }
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
+.confirm-dialog::backdrop {
   background: #050711b9;
   backdrop-filter: blur(4px);
-  z-index: 100;
-  display: grid;
-  place-items: center;
 }
 .confirm-dialog {
+  color: inherit;
   background: #222431;
   border: 1px solid #4d455e;
   border-radius: 14px;
   padding: 28px;
-  max-width: 420px;
-  margin: 20px;
+  max-width: min(420px, calc(100vw - 40px));
+  margin: auto;
   box-shadow: 0 20px 80px #0008;
 }
 .confirm-dialog h2 {
@@ -1449,7 +1440,7 @@ html[data-window="overlay"] body {
     padding-right: 10px;
   }
   .brand {
-    font-size: 21px;
+    font-size: 20px;
   }
   .workspace {
     margin-left: 186px;

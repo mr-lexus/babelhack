@@ -11,8 +11,12 @@ export class SessionStore {
   accept = (incoming: SessionState) => {
     const old = this.state;
     const next = { ...EMPTY_STATE, ...incoming };
-    if ((next.started_at ?? 0) < (old.started_at ?? 0)) return;
-    if (next.session_id === old.session_id && next.version < old.version)
+    if (next.version < old.version) return;
+    if (
+      next.started_at !== null &&
+      old.started_at !== null &&
+      next.started_at < old.started_at
+    )
       return;
     if (
       next.lines.length === old.lines.length &&

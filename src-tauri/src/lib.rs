@@ -33,7 +33,6 @@ pub struct AppState {
     shutdown_complete: AtomicBool,
 }
 struct Session {
-    audio: Option<audio::AudioCapture>,
     audio_tx: mpsc::Sender<Vec<u8>>,
     stop: watch::Sender<bool>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
@@ -43,7 +42,6 @@ struct Session {
 }
 impl Drop for Session {
     fn drop(&mut self) {
-        self.audio.take();
         let _ = self.stop.send(true);
         for task in &self.tasks {
             task.abort();
@@ -81,22 +79,22 @@ struct ConfigStatus {
 async fn get_config() -> Result<ConfigStatus, String> {
     tauri::async_runtime::spawn_blocking(read_config)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?
 }
-fn read_config() -> ConfigStatus {
+fn read_config() -> Result<ConfigStatus, String> {
     let _guard = config::CONFIG_LOCK.lock().unwrap();
-    let mut cfg = config::load();
+    let mut cfg = config::load()?;
     cfg.deepgram_key = None;
     cfg.openai_key = None;
     let (has_deepgram, has_openai, credential_error) = secure::status();
-    ConfigStatus {
+    Ok(ConfigStatus {
         config: cfg,
         has_deepgram,
         has_openai,
         credential_error,
         platform: platform::info(),
         tray_available: tray::AVAILABLE.load(Ordering::SeqCst),
-    }
+    })
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -113,7 +111,7 @@ async fn set_config(app: AppHandle, args: SetConfigArgs) -> Result<(), String> {
 }
 fn save_config(app: AppHandle, args: SetConfigArgs) -> Result<(), String> {
     let _guard = config::CONFIG_LOCK.lock().unwrap();
-    let old = config::load();
+    let old = config::load()?;
     let mut cfg = args.config;
     cfg.openai_model = cfg.openai_model.trim().into();
     cfg.validate()?;
@@ -149,17 +147,42 @@ async fn list_output_devices() -> Result<Vec<audio::OutputDevice>, String> {
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("{e:#}"))
 }
-fn audio_monitor(
-    mut errors: mpsc::UnboundedReceiver<String>,
-    rt: Arc<Runtime>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        if let Some(error) = errors.recv().await {
-            rt.paused.store(true, Ordering::Relaxed);
+impl Session {
+    fn start_audio(&mut self) -> Result<(), String> {
+        let rt = self.rt.clone();
+        let tx = self.audio_tx.clone();
+        let (capture, mut errors) = audio::AudioCapture::start(
+            tx.clone(),
+            rt.cfg.audio_device.as_deref(),
+            rt.level.clone(),
+            rt.dropped.clone(),
+        )
+        .map_err(|e| e.to_string())?;
+        rt.paused.store(false, Ordering::Relaxed);
+        self.audio_task = Some(tokio::spawn(async move {
+            // The monitor owns the stream. Release the device on pause, failure
+            // or when recognition exits, even before the user ends the session.
+            let error = tokio::select! {
+                _ = tx.closed() => None,
+                error = errors.recv() => error,
+            };
+            drop(capture);
             rt.level.store(0, Ordering::Relaxed);
-            rt.status("error", Some(format!("Аудиоустройство отключено: {error}. Восстановите подключение и нажмите «Продолжить».")));
+            if let Some(error) = error {
+                rt.paused.store(true, Ordering::Relaxed);
+                rt.status("error", Some(format!("Аудиоустройство отключено: {error}. Восстановите подключение и нажмите «Продолжить».")));
+            }
+        }));
+        Ok(())
+    }
+
+    async fn stop_audio(&mut self) {
+        if let Some(task) = self.audio_task.take() {
+            task.abort();
+            let _ = task.await;
         }
-    })
+        self.rt.level.store(0, Ordering::Relaxed);
+    }
 }
 #[tauri::command]
 async fn start_session(
@@ -175,22 +198,28 @@ async fn start_session(
     if guard.is_some() {
         return Err("Сессия уже запущена".into());
     }
-    let mut cfg = config::load();
     let demo = demo.unwrap_or(false);
-    if demo {
-        cfg.source_language = "en".into();
-        cfg.target_language = "ru".into();
-        cfg.save_history = false;
+    let (cfg, keys) = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = config::CONFIG_LOCK.lock().unwrap();
+        let mut cfg = config::load()?;
+        cfg.deepgram_key = None;
+        cfg.openai_key = None;
+        let keys = if demo {
+            cfg.source_language = "en".into();
+            cfg.target_language = "ru".into();
+            cfg.save_history = false;
+            None
+        } else {
+            Some((secure::get_deepgram_key()?, secure::get_openai_key()?))
+        };
+        cfg.validate()?;
+        Ok::<_, String>((cfg, keys))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if state.closing.load(Ordering::SeqCst) {
+        return Err("Приложение завершает работу".into());
     }
-    cfg.validate()?;
-    let keys = if demo {
-        None
-    } else {
-        Some((
-            secure::get_deepgram_key().ok_or("Добавьте ключ Deepgram в настройках")?,
-            secure::get_openai_key().ok_or("Добавьте ключ OpenAI в настройках")?,
-        ))
-    };
     let title = title
         .unwrap_or_default()
         .trim()
@@ -210,24 +239,20 @@ async fn start_session(
     let (audio_tx, audio_rx) = mpsc::channel(50);
     let (stop, stop_rx) = watch::channel(false);
     let mut session = Session {
-        audio: None,
-        audio_tx: audio_tx.clone(),
+        audio_tx,
         stop,
         tasks: vec![],
         audio_task: None,
         rt: rt.clone(),
         demo,
     };
+    if !demo {
+        session.start_audio()?;
+    }
+    *state.current.lock().unwrap() = Some(rt.clone());
+    rt.update(|v| v.demo = demo);
+    rt.persist(&rt.record.lock().unwrap());
     if let Some((dg_key, oa_key)) = keys {
-        let (capture, errors) = audio::AudioCapture::start(
-            audio_tx,
-            rt.cfg.audio_device.as_deref(),
-            rt.level.clone(),
-            rt.dropped.clone(),
-        )
-        .map_err(|e| e.to_string())?;
-        session.audio = Some(capture);
-        session.audio_task = Some(audio_monitor(errors, rt.clone()));
         let (jobs_tx, jobs_rx) = mpsc::channel(32);
         let (previews_tx, previews_rx) = watch::channel(None);
         session.tasks.push(tokio::spawn(dg::run(
@@ -249,10 +274,7 @@ async fn start_session(
             .tasks
             .push(tokio::spawn(run_demo(rt.clone(), stop_rx)));
     }
-    rt.persist(&rt.record.lock().unwrap());
-    *state.current.lock().unwrap() = Some(rt.clone());
     *guard = Some(session);
-    rt.update(|v| v.demo = demo);
     if let Some(w) = app.get_webview_window("overlay") {
         let _ = w.show();
     }
@@ -312,8 +334,9 @@ async fn run_demo(rt: Arc<Runtime>, mut stop: watch::Receiver<bool>) {
         tokio::select! { _ = tokio::time::sleep(Duration::from_secs(2)) => {}, _ = stop.changed() => return }
         rt.update(|v| v.source.clear());
     }
+    rt.paused.store(false, Ordering::Relaxed);
     rt.status(
-        "listening",
+        "demo_complete",
         Some("Демонстрация завершена. Нажмите «Завершить», чтобы начать свою сессию.".into()),
     );
 }
@@ -321,13 +344,11 @@ async fn run_demo(rt: Arc<Runtime>, mut stop: watch::Receiver<bool>) {
 async fn pause_session(state: State<'_, AppState>) -> Result<(), String> {
     let mut guard = state.session.lock().await;
     let s = guard.as_mut().ok_or("Нет активной сессии")?;
-    s.rt.paused.store(true, Ordering::Relaxed);
-    s.audio.take();
-    if let Some(task) = s.audio_task.take() {
-        task.abort();
-        let _ = task.await;
+    if s.demo && s.rt.snapshot().status == "demo_complete" {
+        return Ok(());
     }
-    s.rt.level.store(0, Ordering::Relaxed);
+    s.rt.paused.store(true, Ordering::Relaxed);
+    s.stop_audio().await;
     s.rt.update(|_| {});
     Ok(())
 }
@@ -338,39 +359,29 @@ async fn resume_session(state: State<'_, AppState>) -> Result<(), String> {
     if !s.rt.paused.load(Ordering::Relaxed) {
         return Ok(());
     }
-    if s.rt.snapshot().status == "error" && s.tasks.first().is_some_and(|h| h.is_finished()) {
-        return Err("Остановите сессию и запустите заново после исправления настроек".into());
-    }
-    if !s.demo {
-        s.audio.take();
-        if let Some(task) = s.audio_task.take() {
-            task.abort();
-            let _ = task.await;
+    if s.demo {
+        s.rt.paused.store(false, Ordering::Relaxed);
+    } else {
+        s.stop_audio().await;
+        if s.audio_tx.is_closed() {
+            return Err("Остановите сессию и запустите заново после исправления настроек".into());
         }
-        let (capture, errors) = audio::AudioCapture::start(
-            s.audio_tx.clone(),
-            s.rt.cfg.audio_device.as_deref(),
-            s.rt.level.clone(),
-            s.rt.dropped.clone(),
-        )
-        .map_err(|e| e.to_string())?;
-        s.audio = Some(capture);
-        s.audio_task = Some(audio_monitor(errors, s.rt.clone()));
+        s.start_audio()?;
     }
-    s.rt.paused.store(false, Ordering::Relaxed);
-    s.rt.status("listening", None);
+    s.rt.update(|v| {
+        if v.status == "error" && !s.rt.paused.load(Ordering::Relaxed) {
+            v.status = "listening".into();
+            v.message = None;
+        }
+    });
     Ok(())
 }
 #[tauri::command]
 async fn stop_session(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let mut guard = state.session.lock().await;
     if let Some(mut s) = guard.take() {
-        s.audio.take();
+        s.stop_audio().await;
         s.rt.status("stopping", None);
-        if let Some(task) = s.audio_task.take() {
-            task.abort();
-            let _ = task.await;
-        }
         let _ = s.stop.send(true);
         // Drain final recognition + queued translations within a bounded shutdown.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
@@ -408,27 +419,44 @@ fn get_metrics(state: State<'_, AppState>) -> metrics::MetricsSnapshot {
         .unwrap_or_else(|| metrics::Metrics::new().snapshot())
 }
 #[tauri::command]
-fn list_sessions() -> Result<Vec<history::Summary>, String> {
-    history::list()
+async fn list_sessions() -> Result<Vec<history::Summary>, String> {
+    tauri::async_runtime::spawn_blocking(history::list)
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn get_session(id: String, state: State<'_, AppState>) -> Result<history::Record, String> {
-    if let Some(rt) = state.current.lock().unwrap().as_ref() {
-        let record = rt.record.lock().unwrap();
-        if record.id == id {
-            return Ok(record.clone());
+async fn get_session(id: String, state: State<'_, AppState>) -> Result<history::Record, String> {
+    let current = state.current.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(rt) = current {
+            let record = rt.record.lock().unwrap();
+            if record.id == id {
+                return Ok(record.clone());
+            }
         }
-    }
-    history::read(&id)
+        history::read(&id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn delete_session(id: String, state: State<'_, AppState>) -> Result<(), String> {
-    if let Some(rt) = state.current.lock().unwrap().as_ref() {
-        if rt.snapshot().active && rt.record.lock().unwrap().id == id {
-            return Err("Сначала завершите сессию".into());
-        }
+fn delete_session(app: AppHandle, id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut current = state.current.lock().unwrap();
+    let deleting = current
+        .as_ref()
+        .map(|rt| rt.snapshot())
+        .filter(|v| v.session_id.as_ref() == Some(&id));
+    if deleting.as_ref().is_some_and(|v| v.active) {
+        return Err("Сначала завершите сессию".into());
     }
-    std::fs::remove_file(history::path(&id)?).map_err(|e| e.to_string())
+    std::fs::remove_file(history::path(&id)?).map_err(|e| e.to_string())?;
+    if deleting.is_some() {
+        *current = None;
+        let mut idle = View::default();
+        idle.advance();
+        let _ = app.emit("session-state", idle);
+    }
+    Ok(())
 }
 #[derive(Deserialize)]
 struct Geometry {
@@ -438,7 +466,12 @@ struct Geometry {
     height: f64,
 }
 #[tauri::command]
-fn save_overlay_geometry(args: Geometry) -> Result<(), String> {
+async fn save_overlay_geometry(args: Geometry) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || save_geometry(args))
+        .await
+        .map_err(|e| e.to_string())?
+}
+fn save_geometry(args: Geometry) -> Result<(), String> {
     if ![args.x, args.y, args.width, args.height]
         .iter()
         .all(|v| v.is_finite())
@@ -448,7 +481,7 @@ fn save_overlay_geometry(args: Geometry) -> Result<(), String> {
         return Err("Некорректная геометрия окна".into());
     }
     let _guard = config::CONFIG_LOCK.lock().unwrap();
-    let mut cfg = config::load();
+    let mut cfg = config::load()?;
     cfg.overlay_x = Some(args.x);
     cfg.overlay_y = Some(args.y);
     cfg.overlay_width = Some(args.width);
@@ -487,7 +520,7 @@ async fn export_session(
     format: String,
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let record = get_session(id, state)?;
+    let record = get_session(id, state).await?;
     let content = export_text(&record, &format)?;
     let name = format!("babelhack-{}.{}", record.id, format);
     let ext = format.clone();
@@ -565,7 +598,11 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let cfg = config::load();
+            // Still open the window so get_config can explain a broken profile.
+            let cfg = config::load().unwrap_or_else(|e| {
+                log::error!("{e}");
+                config::Config::default()
+            });
             app.state::<AppState>()
                 .close_to_tray
                 .store(cfg.close_to_tray, Ordering::SeqCst);

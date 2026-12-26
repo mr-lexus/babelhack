@@ -123,6 +123,39 @@ test("out of order snapshots cannot restore obsolete text or a previous session"
   );
 });
 
+test("deleting the last session clears both windows and rejects late snapshots", async ({
+  page,
+}) => {
+  for (const path of ["/", "/?overlay=1"]) {
+    await page.goto(path);
+    const previous = {
+      session_id: "123-456",
+      started_at: 300,
+      version: 5,
+      cues: [{ id: 1, text: "Original text", untranslated: true }],
+    };
+    await patch(page, previous);
+    const caption = page.locator(
+      path === "/" ? ".translated-card" : ".caption-final",
+    );
+    await expect(caption).toContainText("Оригинал · перевод недоступен");
+    await expect(caption).toContainText("Original text");
+    await patch(page, {
+      version: 6,
+      session_id: null,
+      started_at: null,
+      cues: [],
+    });
+    await patch(page, previous);
+    await expect(page.getByText("Original text", { exact: false })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(/Оригинал · перевод недоступен/)).toHaveCount(
+      0,
+    );
+  }
+});
+
 for (const width of [420, 1100]) {
   test(`coherent captions wrap as paragraphs and preserve failed source at ${width}px`, async ({
     page,

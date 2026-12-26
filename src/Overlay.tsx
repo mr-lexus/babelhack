@@ -174,16 +174,24 @@ const OverlayStatus = memo(function OverlayStatus() {
     <>
       <span>
         <BrandMark size={20} /> BABEL HACK{" "}
-        <i className={active && !paused ? "live-dot" : "idle-dot"} />
+        <i
+          className={
+            active && !paused && status !== "demo_complete"
+              ? "live-dot"
+              : "idle-dot"
+          }
+        />
       </span>
       <span>
-        {paused
-          ? "Пауза"
-          : status === "reconnecting"
-            ? "Переподключение"
-            : !active
-              ? "Ожидание"
-              : "LIVE"}
+        {status === "demo_complete"
+          ? "Демо завершено"
+          : paused
+            ? "Пауза"
+            : status === "reconnecting"
+              ? "Переподключение"
+              : !active
+                ? "Ожидание"
+                : "LIVE"}
       </span>
     </>
   );

@@ -108,7 +108,16 @@ test("demo supports pause, resume, search, export, stop and a clean restart", as
   page,
 }) => {
   await page.goto("/");
+  await page
+    .getByPlaceholder("Например, интервью с командой")
+    .fill("  Тест демо  ");
   await page.getByRole("button", { name: "Демо", exact: true }).click();
+  await expect(page.locator(".transcript-footer")).toContainText(
+    "Демо не сохраняется на диск",
+  );
+  await expect(page.locator(".transcript-footer")).not.toContainText(
+    "Deepgram",
+  );
   await expect(page.locator(".transcript-entry")).toHaveCount(1, {
     timeout: 12000,
   });
@@ -133,6 +142,7 @@ test("demo supports pause, resume, search, export, stop and a clean restart", as
   const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(chunk);
   const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  expect(exported.title).toBe("Тест демо");
   expect(exported.entries[0].translation).toContain("Спасибо");
   await page.getByRole("button", { name: "Завершить", exact: true }).click();
   await expect(page.locator(".status-badge")).toHaveText("Готов к работе");
@@ -142,6 +152,26 @@ test("demo supports pause, resume, search, export, stop and a clean restart", as
   await page.getByRole("button", { name: "Демо", exact: true }).click();
   await expect(page.locator(".transcript-entry")).toHaveCount(0);
   await page.getByRole("button", { name: "Завершить", exact: true }).click();
+});
+
+test("finished demo stops showing a live status and keeps the transcript", async ({
+  page,
+}) => {
+  test.setTimeout(45000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Демо", exact: true }).click();
+  await expect(page.locator(".status-badge")).toHaveText("Демо завершено", {
+    timeout: 35000,
+  });
+  await expect(page.locator(".tiny-live")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Пауза", exact: true }),
+  ).toBeDisabled();
+  await expect(page.locator(".transcript-entry")).toHaveCount(5);
+  await page.getByRole("button", { name: "Завершить", exact: true }).click();
+  await expect(page.locator(".status-badge")).toHaveText("Готов к работе");
+  await expect(page.getByText(/Демонстрация завершена/)).toHaveCount(0);
+  await expect(page.locator(".transcript-entry")).toHaveCount(5);
 });
 
 test("settings draft survives navigation and saved languages update the workspace", async ({

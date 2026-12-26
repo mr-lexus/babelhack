@@ -104,15 +104,9 @@ export type Stats = {
   max: number;
 };
 export type MetricsPayload = {
-  stt: Stats;
   ttft: Stats;
   total: Stats;
-  e2e: Stats;
-  coalesced: number;
-  stale: number;
-  last_stt: number | null;
   last_ttft: number | null;
-  last_e2e: number | null;
 };
 export const LANGUAGES: Record<string, string> = {
   en: "English",

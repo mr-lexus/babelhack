@@ -5,8 +5,6 @@ pub struct SourceSnapshot {
     /// The current mutable interim (or finalized) transcript text.
     pub current: String,
     pub is_final: bool,
-    /// Stream-relative offset (seconds) of the first word, used for E2E latency.
-    pub word_start: Option<f64>,
 }
 
 use std::time::{Duration, Instant};
@@ -15,8 +13,7 @@ use std::time::{Duration, Instant};
 /// enter history; the entire open sentence (stable + interim) is retranslated.
 #[derive(Debug, Default)]
 pub struct TranscriptReconciler {
-    pub committed: String,
-    pub last_committed: String,
+    last_committed: String,
     sentence_buffer: String,
     current_utterance: String,
     last_text_at: Option<Instant>,
@@ -87,26 +84,10 @@ impl TranscriptReconciler {
         }
         let completed = std::mem::take(&mut self.sentence_buffer);
         let previous = std::mem::replace(&mut self.last_committed, completed.clone());
-        if !self.committed.is_empty() {
-            self.committed.push(' ');
-        }
-        self.committed.push_str(&completed);
-        if self.committed.len() > 8000 {
-            self.committed = self
-                .committed
-                .chars()
-                .rev()
-                .take(4000)
-                .collect::<String>()
-                .chars()
-                .rev()
-                .collect();
-        }
         Some(SourceSnapshot {
             committed: previous,
             current: completed,
             is_final: true,
-            word_start: None,
         })
     }
 
@@ -148,7 +129,6 @@ impl TranscriptReconciler {
             committed: self.last_committed.clone(),
             current,
             is_final: false,
-            word_start: None,
         })
     }
 }
@@ -283,14 +263,14 @@ mod tests {
     #[test]
     fn repeated_identical_sentences_are_not_deduplicated() {
         let mut r = TranscriptReconciler::new();
-        for _ in 0..2 {
-            r.update("This is the same sentence.", true, true);
-            assert!(quiet(&mut r, 650).unwrap().is_final);
+        let text = "This is the same sentence.";
+        for previous in ["", text] {
+            r.update(text, true, true);
+            let sentence = quiet(&mut r, 650).unwrap();
+            assert!(sentence.is_final);
+            assert_eq!(sentence.current, text);
+            assert_eq!(sentence.committed, previous);
         }
-        assert_eq!(
-            r.committed,
-            "This is the same sentence. This is the same sentence."
-        );
     }
     #[test]
     fn abbreviations_commas_and_semicolons_are_not_sentence_boundaries() {

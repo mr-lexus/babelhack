@@ -93,7 +93,10 @@ export async function command<T = void>(
       const now = Date.now();
       previewRecord = {
         id: String(now),
-        title: "Знакомство с переводчиком",
+        title:
+          String(args.title ?? "")
+            .trim()
+            .slice(0, 120) || "Знакомство с переводчиком",
         started_at: now,
         ended_at: null,
         source_language: "en",
@@ -116,7 +119,10 @@ export async function command<T = void>(
         if (index >= demoLines.length) {
           clearInterval(timer);
           update({
+            status: "demo_complete",
             source: "",
+            audio_level: 0,
+            translation_source: "",
             message:
               "Демонстрация завершена. Завершите сессию, чтобы запустить её снова.",
           });
@@ -188,7 +194,10 @@ export async function command<T = void>(
         active: false,
         paused: false,
         status: "idle",
+        message: null,
         current: "",
+        provisional: false,
+        translation_source: "",
         audio_level: 0,
         pending: 0,
       });
@@ -197,15 +206,9 @@ export async function command<T = void>(
     case "get_metrics": {
       const empty = { count: 0, min: 0, avg: 0, p50: 0, p95: 0, max: 0 };
       result = {
-        stt: empty,
         ttft: empty,
         total: empty,
-        e2e: empty,
-        coalesced: 0,
-        stale: 0,
-        last_stt: null,
         last_ttft: null,
-        last_e2e: null,
       };
       break;
     }
