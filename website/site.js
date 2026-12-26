@@ -1,104 +1,143 @@
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const activeAnimations = new Map();
-const motionAllowed = () => !document.hidden;
-
-function animateIn(element, { delay = 0, distance = 18, duration = 650 } = {}) {
-  if (!motionAllowed() || !element?.animate) return;
-  activeAnimations.get(element)?.cancel();
-  // Reduced motion keeps a short fade, without movement or stagger.
-  const reduced = reducedMotion.matches;
-  const animation = element.animate(
-    [
-      { opacity: 0, transform: `translateY(${reduced ? 0 : distance}px)` },
-      { opacity: 1, transform: "translateY(0)" },
-    ],
-    {
-      duration: reduced ? 160 : duration,
-      delay: reduced ? 0 : delay,
-      easing: "cubic-bezier(.16,1,.3,1)",
-      fill: "backwards",
-    },
-  );
-  activeAnimations.set(element, animation);
-  const clear = () => {
-    if (activeAnimations.get(element) === animation)
-      activeAnimations.delete(element);
-  };
-  animation.onfinish = clear;
-  animation.oncancel = clear;
-}
-function syncMotion() {
-  document.documentElement.dataset.motion = motionAllowed() ? "on" : "off";
-  if (!motionAllowed() || reducedMotion.matches) {
-    activeAnimations.forEach((animation) => animation.cancel());
-    activeAnimations.clear();
+const locale = document.querySelector(".locale");
+const languageLinks = [...locale.querySelectorAll("a")];
+const preference = "babelhack-language";
+// A direct link always takes precedence over a previous selection.
+if (location.pathname.endsWith("/")) {
+  let languages = navigator.languages;
+  try {
+    const saved = localStorage.getItem(preference);
+    if (saved) languages = [saved, ...languages];
+  } catch {
+    // The browser may block storage. Language links still work.
+  }
+  for (const language of languages) {
+    const code = language.split("-")[0].toLowerCase();
+    const link = languageLinks.find((a) => a.hreflang === code);
+    if (!link) continue;
+    if (code !== document.documentElement.lang)
+      location.replace(link.href + location.search + location.hash);
+    break;
   }
 }
-reducedMotion.addEventListener("change", syncMotion);
-document.addEventListener("visibilitychange", syncMotion);
-window.addEventListener("focus", syncMotion);
-window.addEventListener("pageshow", syncMotion);
-document.addEventListener("animationcancel", () => {
-  if (reducedMotion.matches) syncMotion();
-});
-syncMotion();
-
-// Content stays visible without JS or an observer. Nothing waits for animation to become usable.
-if ("IntersectionObserver" in window) {
-  const revealObserver = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        revealObserver.unobserve(entry.target);
-        animateIn(entry.target, {
-          delay: Number(entry.target.dataset.revealDelay || 0),
-        });
-      });
-    },
-    { threshold: 0.08 },
-  );
-  document
-    .querySelectorAll(
-      ".section-heading, .feature-grid article, .workspace, .detail-row > p, .steps > li, .cost-note, .transparency > div, .download-copy, .download-box, .faq > div, .footer-top",
-    )
-    .forEach((element) => {
-      if (element.matches(".feature-grid article, .steps > li"))
-        element.dataset.revealDelay = String(
-          [...element.parentElement.children].indexOf(element) * 90,
-        );
-      revealObserver.observe(element);
-    });
-  const ambientObserver = new IntersectionObserver((entries) => {
-    entries.forEach((entry) =>
-      entry.target.classList.toggle("ambient-visible", entry.isIntersecting),
-    );
-  });
-  document
-    .querySelectorAll(".hero, .download-section")
-    .forEach((element) => ambientObserver.observe(element));
-}
-document
-  .querySelectorAll(
-    ".hero > .eyebrow, #hero-title, .hero-description, .hero-figure",
-  )
-  .forEach((element, index) =>
-    animateIn(element, { delay: index * 90, distance: 22, duration: 850 }),
-  );
-document.addEventListener("focusin", (event) => {
-  // A keyboard user should never land on a faded or moving control.
-  activeAnimations.forEach((animation, element) => {
-    if (element.contains(event.target)) animation.cancel();
-  });
-});
-document.querySelectorAll(".faq details").forEach((detail) =>
-  detail.addEventListener("toggle", () => {
-    if (detail.open)
-      animateIn(detail.querySelector("p"), { distance: 6, duration: 280 });
+languageLinks.forEach((link) =>
+  link.addEventListener("click", () => {
+    try {
+      localStorage.setItem(preference, link.hreflang);
+    } catch {
+      // No persistent storage is required for navigation.
+    }
+    locale.open = false;
   }),
 );
+document.addEventListener("click", (event) => {
+  if (!locale.contains(event.target)) locale.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && locale.open) {
+    locale.open = false;
+    locale.querySelector("summary").focus();
+  }
+});
 
-const releaseBase =
-  "https://github.com/mr-lexus/babelhack/releases/download/v0.7.0/BabelHack-0.7.0-";
+// All translations are timed to the same local recording.
+const audio = document.querySelector("audio");
+const play = document.querySelector(".play");
+const volume = document.querySelector(".volume");
+const slider = document.querySelector(".seek input");
+const source = document.querySelector(".source");
+const translation = document.querySelector(".translated");
+const elapsed = document.getElementById("elapsed");
+const audioError = document.getElementById("audio-error");
+const target = document.getElementById("target");
+const starts = [0, 4, 8.1, 11.4];
+const original = JSON.parse(source.dataset.lines);
+let captions;
+
+function showTime(seconds) {
+  slider.value = seconds;
+  slider.parentElement.style.setProperty(
+    "--progress",
+    (seconds / slider.max) * 100 + "%",
+  );
+  elapsed.textContent = "0:" + String(Math.floor(seconds)).padStart(2, "0");
+  const index = starts.findLastIndex((start) => start <= seconds);
+  if (source.textContent !== original[index])
+    source.textContent = original[index];
+  if (translation.textContent !== captions[index])
+    translation.textContent = captions[index];
+}
+
+function selectTarget() {
+  captions = JSON.parse(target.selectedOptions[0].dataset.lines);
+  translation.lang = target.value;
+  document.getElementById("target-code").textContent = target.value;
+  showTime(audio.currentTime);
+}
+target.addEventListener("change", selectTarget);
+selectTarget();
+
+function syncPlayback() {
+  const state = !audio.paused
+    ? "pause"
+    : audio.ended
+      ? "replay"
+      : audio.currentTime > 0
+        ? "resume"
+        : "play";
+  play.title = play.dataset[state];
+  play.setAttribute("aria-label", play.title);
+  play.classList.toggle("playing", !audio.paused);
+  document
+    .querySelector(".demo")
+    .classList.toggle("playing", !audio.paused && !document.hidden);
+}
+document.addEventListener("visibilitychange", syncPlayback);
+const demo = document.querySelector(".demo");
+new IntersectionObserver(([entry]) =>
+  demo.classList.toggle("visible", entry.isIntersecting),
+).observe(demo);
+play.addEventListener("click", async () => {
+  if (!audio.paused) {
+    audio.pause();
+    return;
+  }
+  audioError.textContent = "";
+  try {
+    await audio.play();
+  } catch (error) {
+    if (error.name !== "AbortError")
+      audioError.textContent = audioError.dataset.error;
+  }
+});
+audio.addEventListener("timeupdate", () => showTime(audio.currentTime));
+for (const event of ["play", "pause", "ended", "seeked"])
+  audio.addEventListener(event, syncPlayback);
+slider.addEventListener("input", () => {
+  const position = slider.valueAsNumber;
+  showTime(position);
+  audio.currentTime = position;
+});
+volume.addEventListener("click", () => {
+  audio.muted = !audio.muted;
+  volume.classList.toggle("muted", audio.muted);
+  volume.title = audio.muted ? volume.dataset.unmute : volume.dataset.mute;
+  volume.setAttribute("aria-label", volume.title);
+});
+document.querySelector(".original").addEventListener("click", (event) => {
+  source.hidden = !source.hidden;
+  event.currentTarget.setAttribute("aria-pressed", String(!source.hidden));
+});
+document.querySelector(".font-size").addEventListener("click", (event) => {
+  const large = document.querySelector(".captions").classList.toggle("large");
+  event.currentTarget.setAttribute("aria-pressed", String(large));
+});
+
+// Derive new URLs from the versioned link in the page.
+const macDownload = document.getElementById("mac-download");
+const releaseBase = macDownload.href.slice(
+  0,
+  -macDownload.dataset.asset.length,
+);
 const platformTabs = [...document.querySelectorAll("[data-platform]")];
 function selectPlatform(platform, focus = false) {
   platformTabs.forEach((tab) => {
@@ -106,9 +145,7 @@ function selectPlatform(platform, focus = false) {
     tab.setAttribute("aria-selected", String(selected));
     tab.tabIndex = selected ? 0 : -1;
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
-    const wasHidden = panel.hidden;
     panel.hidden = !selected;
-    if (selected && wasHidden) animateIn(panel, { distance: 8, duration: 300 });
     if (selected && focus) tab.focus();
   });
 }
@@ -143,95 +180,56 @@ function setDownload(id, asset, label) {
   const link = document.getElementById(id);
   link.href = releaseBase + asset;
   link.dataset.asset = asset;
-  if (label) {
-    link.replaceChildren(document.createTextNode(label + " "));
-    const arrow = document.createElement("span");
-    arrow.setAttribute("aria-hidden", "true");
-    arrow.textContent = "↓";
-    link.append(arrow);
-  }
+  if (label) link.querySelector("span").textContent = label;
 }
-document.getElementById("mac-arch").addEventListener("change", (event) => {
-  const arch = event.target.value;
+function updateMac() {
+  const arch = document.getElementById("mac-arch").value;
   setDownload(
     "mac-download",
     `macos-${arch}.dmg`,
-    `Скачать .dmg · ${arch === "arm64" ? "Apple Silicon" : "Intel"}`,
+    `.dmg · ${arch === "arm64" ? "Apple Silicon" : "Intel"}`,
   );
   setDownload("mac-zip", `macos-${arch}.app.zip`);
-});
+}
+document.getElementById("mac-arch").addEventListener("change", updateMac);
 function updateLinux() {
   const arch = document.getElementById("linux-arch").value;
   const format = document.getElementById("linux-format").value;
   setDownload(
     "linux-download",
     `linux-${arch}.${format}`,
-    `Скачать .${format} · ${arch === "arm64" ? "ARM64" : "x64"}`,
+    `.${format} · ${arch === "arm64" ? "ARM64" : "x64"}`,
   );
 }
 document.getElementById("linux-arch").addEventListener("change", updateLinux);
 document.getElementById("linux-format").addEventListener("change", updateLinux);
+updateMac();
+updateLinux();
 
-const gallery = {
-  session: {
-    image: "assets/app-session.png",
-    alt: "Главное окно Babel Hack: оригинал, перевод и лента разговора в демонстрационной сессии",
-    description: "Здесь видны оригинал, перевод и уже законченные фразы.",
-    caption:
-      "Живой перевод · Babel Hack 0.7.0 · Windows · демонстрационная сессия",
-  },
-  settings: {
-    image: "assets/app-settings.png",
-    alt: "Настройки Babel Hack: подключения, языки и оформление окна субтитров",
-    description:
-      "Выберите языки, добавьте ключи и настройте, как будут выглядеть субтитры.",
-    caption:
-      "Настройки · Babel Hack 0.7.0 · Windows · ключи не отображаются в интерфейсе",
-  },
-};
-let galleryRevision = 0;
-document.querySelectorAll("[data-gallery]").forEach((button) =>
+const gallery = document.querySelectorAll("[data-gallery]");
+const image = document.getElementById("workspace-image");
+const shot = document.querySelector(".workspace-shot");
+gallery.forEach((button) =>
   button.addEventListener("click", () => {
-    const item = gallery[button.dataset.gallery];
-    const image = document.getElementById("workspace-image");
-    if (image.getAttribute("src") === item.image) return;
-    const revision = ++galleryRevision;
-    activeAnimations.get(image)?.cancel();
-    image.src = item.image;
-    image.alt = item.alt;
-    image.parentElement.dataset.lightbox = item.image;
-    image.parentElement.dataset.caption = item.caption;
-    document.getElementById("gallery-description").textContent =
-      item.description;
-    document.querySelectorAll("[data-gallery]").forEach((other) => {
-      const active = button === other;
-      other.setAttribute("aria-pressed", String(active));
-      other.classList.toggle("active", active);
-    });
-    // Ignore late image decodes after another tab was selected.
-    image
-      .decode()
-      .then(() => {
-        if (revision === galleryRevision)
-          animateIn(image, { distance: 10, duration: 400 });
-      })
-      .catch(() => {});
+    image.src = "assets/app-" + button.dataset.gallery + ".png";
+    image.alt = button.textContent.trim();
+    shot.href = image.src;
+    document.getElementById("gallery-description").textContent = image.alt;
+    gallery.forEach((other) =>
+      other.setAttribute("aria-pressed", String(button === other)),
+    );
   }),
 );
 const dialog = document.getElementById("screenshot-dialog");
-let lightboxTrigger;
-document.querySelectorAll("[data-lightbox]").forEach((button) =>
-  button.addEventListener("click", () => {
-    lightboxTrigger = button;
-    const image = document.getElementById("screenshot-full");
-    image.src = button.dataset.lightbox;
-    image.alt = button.querySelector("img").alt;
-    document.getElementById("screenshot-caption").textContent =
-      button.dataset.caption;
-    dialog.showModal();
-    animateIn(dialog, { distance: 10, duration: 260 });
-  }),
-);
+shot.addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  const full = document.getElementById("screenshot-full");
+  full.src = image.getAttribute("src");
+  full.alt = image.alt;
+  document.getElementById("screenshot-caption").textContent = image.alt;
+  dialog.showModal();
+});
 document
   .querySelector(".dialog-close")
   .addEventListener("click", () => dialog.close());
@@ -247,6 +245,5 @@ dialog.addEventListener("click", (event) => {
       dialog.close();
   }
 });
-dialog.addEventListener("close", () =>
-  lightboxTrigger?.focus({ preventScroll: true }),
-);
+dialog.addEventListener("close", () => shot.focus({ preventScroll: true }));
+document.documentElement.classList.add("js");

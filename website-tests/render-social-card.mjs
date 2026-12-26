@@ -33,16 +33,16 @@ try {
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all([...document.images].map((image) => image.decode()));
-    if (!document.fonts.check("600 65px Onest", "Субтитры"))
+    if (!document.fonts.check("620 70px Onest", "Live subtitles"))
       throw new Error("Card font failed to load");
   });
   await page.screenshot({
     path: fileURLToPath(
-      new URL("../website/assets/social-card-v1.png", import.meta.url),
+      new URL("../website/assets/social-card-v3.png", import.meta.url),
     ),
     type: "png",
   });
-  console.log("Rendered website/assets/social-card-v1.png (1200 × 630)");
+  console.log("Rendered website/assets/social-card-v3.png (1200 × 630)");
 } finally {
   await browser.close();
 }

@@ -37,7 +37,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx prettier --check website/index.html website/styles.css website/site.js website-tests scripts/serve-website.mjs playwright.website.config.ts
+      - run: npx prettier --check website/index.html website/styles.css website/site.js website/build.mjs website/locales website-tests scripts/serve-website.mjs playwright.website.config.ts
       - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test --config=playwright.website.config.ts
       - uses: actions/upload-artifact@v4
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          path: website
+          path: artifacts/pages
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

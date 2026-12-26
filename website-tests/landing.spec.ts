@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { LANGUAGES } from "../src/types";
+
+test.use({ locale: "ru-RU" });
 
 test("real screenshots load, gallery and modal work with keyboard", async ({
   page,
@@ -8,14 +11,22 @@ test("real screenshots load, gallery and modal work with keyboard", async ({
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("./");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "где их не хватает.",
+    "Субтитры для видео и звонков",
+  );
+  await expect(page).toHaveTitle(/^Babel Hack/);
+  await page
+    .getByRole("button", { name: "Окно субтитров", exact: true })
+    .click();
+  await expect(page.locator("#workspace-image")).toHaveAttribute(
+    "src",
+    "assets/app-overlay.png",
   );
   await page.getByRole("button", { name: "Настройки", exact: true }).click();
   await expect(page.locator("#workspace-image")).toHaveAttribute(
     "src",
     "assets/app-settings.png",
   );
-  const trigger = page.getByRole("button", {
+  const trigger = page.getByRole("link", {
     name: "Увеличить скриншот приложения",
     exact: true,
   });
@@ -52,12 +63,49 @@ test("real screenshots load, gallery and modal work with keyboard", async ({
   expect(errors).toEqual([]);
 });
 
+test("the narrated demo only starts on request and keeps both captions in sync", async ({
+  page,
+}) => {
+  await page.goto("./");
+  const clip = page.locator("audio");
+  const play = page.locator(".play");
+  const slider = page.getByRole("slider");
+  await expect(clip).toHaveJSProperty("paused", true);
+  await expect(page.locator(".source")).toContainText("I heard the ocean");
+  await page.getByRole("button", { name: "Выключить звук" }).click();
+  await expect(clip).toHaveJSProperty("muted", true);
+  await play.click();
+  await expect(play).toHaveAccessibleName("Пауза");
+  await expect
+    .poll(() => clip.evaluate((el) => (el as HTMLAudioElement).currentTime))
+    .toBeGreaterThan(0);
+  await play.click();
+  await expect(clip).toHaveJSProperty("paused", true);
+  await slider.press("End");
+  await slider.press("ArrowLeft");
+  await expect(page.locator(".translated")).toContainText("выключила радио");
+  await expect(page.locator(".source")).toContainText("turned off the radio");
+  await page.getByRole("button", { name: "Показывать оригинал" }).click();
+  await expect(page.locator(".source")).toBeHidden();
+  const size = page.getByRole("button", { name: "Увеличить субтитры" });
+  const fontSize = () =>
+    page
+      .locator(".translated")
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const before = await fontSize();
+  await size.click();
+  expect(await fontSize()).toBeGreaterThan(before);
+  await slider.press("Home");
+  await expect(page.locator(".translated")).toContainText("услышала океан");
+  await expect(page.locator("#audio-error")).toBeEmpty();
+});
+
 test("download selectors map all 12 release packages and support keyboard tabs", async ({
   page,
 }) => {
   await page.goto("./");
   const base =
-    "https://github.com/mr-lexus/babelhack/releases/download/v0.7.0/BabelHack-0.7.0-";
+    "https://github.com/mr-lexus/babelhack/releases/download/v0.8.0/BabelHack-0.8.0-";
   await page.getByRole("tab", { name: "Windows", exact: true }).click();
   await expect(
     page.locator('[data-asset="windows-x64-setup.exe"]'),
@@ -101,7 +149,7 @@ test("responsive layouts have no horizontal overflow or WCAG A/AA violations", a
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
-  for (const width of [320, 390, 768, 1440]) {
+  for (const width of [320, 390, 720, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(() =>
@@ -133,7 +181,7 @@ test("sharing metadata, downloads and FAQ work without JavaScript", async ({
   const page = await context.newPage();
   await page.goto("http://127.0.0.1:1431/babelhack/");
   const publicURL = "https://mr-lexus.github.io/babelhack/";
-  const imageURL = `${publicURL}assets/social-card-v1.png`;
+  const imageURL = `${publicURL}assets/social-card-v3.png`;
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
     publicURL,
@@ -195,73 +243,133 @@ test("sharing metadata, downloads and FAQ work without JavaScript", async ({
   await context.close();
 });
 
-test("motion starts automatically without controls and pauses outside the viewport", async ({
+test("the scene only moves during playback in view and respects reduced motion", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("./");
-  await expect(page.locator("#motion-toggle")).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("data-motion", "on");
+  const scene = page.locator(".landscape");
+  await expect(scene).toHaveCSS("animation-play-state", "paused");
+  await page.locator(".volume").click();
+  await page.locator(".play").click();
+  await expect(scene).toHaveCSS("animation-play-state", "running");
+  const first = await scene.evaluate((el) => getComputedStyle(el).transform);
   await expect
-    .poll(() =>
-      page
-        .locator(".landscape")
-        .evaluate((el) => getComputedStyle(el).animationPlayState),
-    )
-    .toBe("running");
-  const first = await page
-    .locator(".landscape")
-    .evaluate((el) => getComputedStyle(el).transform);
-  await expect
-    .poll(() =>
-      page
-        .locator(".landscape")
-        .evaluate((el) => getComputedStyle(el).transform),
-    )
+    .poll(() => scene.evaluate((el) => getComputedStyle(el).transform))
     .not.toBe(first);
   await page.locator("#download").scrollIntoViewIfNeeded();
-  await expect
-    .poll(() =>
-      page
-        .locator(".landscape")
-        .evaluate((el) => getComputedStyle(el).animationPlayState),
-    )
-    .toBe("paused");
-  await expect
-    .poll(() =>
-      page
-        .locator(".download-section")
-        .evaluate((el) => getComputedStyle(el, "::before").animationPlayState),
-    )
-    .toBe("running");
+  await expect(scene).toHaveCSS("animation-play-state", "paused");
+  await scene.scrollIntoViewIfNeeded();
+  await expect(scene).toHaveCSS("animation-play-state", "running");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(scene).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(scene).toHaveCSS("animation-name", "landscape-drift");
+  await page.locator(".play").click();
+  await expect(scene).toHaveCSS("animation-play-state", "paused");
 });
 
-test("reduced motion uses brief fades with no moving photograph or looping backgrounds", async ({
+test("every app language has a complete static page and an accessible language menu", async ({
+  browser,
+  baseURL,
+}) => {
+  // This scenario loads and resizes each language with scripts disabled.
+  test.setTimeout(8000 * Object.keys(LANGUAGES).length);
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    baseURL,
+  });
+  const page = await context.newPage();
+  const titles = new Set();
+  for (const [lang, name] of Object.entries(LANGUAGES)) {
+    const file = lang === "ru" ? "index.html" : lang + ".html";
+    const canonical =
+      "https://mr-lexus.github.io/babelhack/" + (lang === "ru" ? "" : file);
+    await page.goto(file);
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      canonical,
+    );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      "content",
+      canonical,
+    );
+    await expect(page.locator('link[rel="alternate"]')).toHaveCount(
+      Object.keys(LANGUAGES).length + 1,
+    );
+    const heading = await page.locator("h1").innerText();
+    expect(await page.title()).toContain(heading);
+    titles.add(heading);
+    expect(await page.content()).not.toContain("{{");
+    await expect(page.locator(".translated")).toHaveAttribute(
+      "lang",
+      lang === "en" ? "ru" : lang,
+    );
+    await expect(page.locator(".pipeline li")).toHaveCount(4);
+    await expect(page.locator(".steps li")).toHaveCount(3);
+    await expect(page.locator(".faq summary")).toHaveCount(5);
+    await page.locator(".locale summary").click();
+    await expect(page.locator(".locale [aria-current=page]")).toHaveText(name);
+    await expect(page.locator(".locale a")).toHaveCount(
+      Object.keys(LANGUAGES).length,
+    );
+    for (const width of [320, 390, 960, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      );
+      expect(overflow, lang + " at " + width).toBe(0);
+    }
+    await page.locator('.locale a[lang="en"]').click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  }
+  expect(titles.size).toBe(Object.keys(LANGUAGES).length);
+  await context.close();
+});
+
+test("explicit links take priority over remembered and browser languages", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ locale: "de-DE", baseURL });
+  const page = await context.newPage();
+  await page.goto("./#product");
+  await expect(page).toHaveURL(/de\.html#product$/);
+  await page.locator(".locale summary").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".locale summary")).toBeFocused();
+  await expect(page.locator(".locale nav")).toBeHidden();
+  await page.locator(".locale summary").click();
+  await page.getByRole("link", { name: "Français", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await page.goto("ja.html");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  await page.goto("./");
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.locator(".play")).toHaveAccessibleName("Écouter la démo");
+  await context.close();
+});
+
+test("switch subtitle translations at any point in the English recording", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("./");
-  await expect(page.locator("#motion-toggle")).toHaveCount(0);
-  await expect(page.locator(".landscape")).toHaveCSS("animation-name", "none");
-  await expect
-    .poll(() =>
-      page.locator(".hero").evaluate((el) => ({
-        name: getComputedStyle(el, "::before").animationName,
-        iterations: getComputedStyle(el, "::before").animationIterationCount,
-        transform: getComputedStyle(el, "::before").transform,
-      })),
-    )
-    .toEqual({ name: "ambient-fade", iterations: "1", transform: "none" });
-  await page.getByRole("button", { name: "Настройки", exact: true }).click();
-  await expect(page.locator("#workspace-image")).toHaveAttribute(
-    "src",
-    "assets/app-settings.png",
-  );
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(page.locator(".landscape")).toHaveCSS(
-    "animation-name",
-    "landscape-drift",
-  );
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(page.locator(".landscape")).toHaveCSS("animation-name", "none");
+  await page.goto("en.html");
+  const target = page.locator("#target");
+  const line = page.locator(".translated");
+  const captions = new Set();
+  await page.getByRole("slider").press("End");
+  await page.getByRole("slider").press("ArrowLeft");
+  for (const code of Object.keys(LANGUAGES).filter((code) => code !== "en")) {
+    await target.selectOption(code);
+    await expect(line).toHaveAttribute("lang", code);
+    await expect(page.locator(".source")).toContainText("turned off the radio");
+    captions.add(await line.innerText());
+  }
+  expect(captions.size).toBe(Object.keys(LANGUAGES).length - 1);
+  await target.selectOption("es");
+  await expect(line).toContainText("apagué la radio");
+  await page.getByRole("slider").press("Home");
+  await expect(line).toContainText("Oí el océano");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
