@@ -8,7 +8,6 @@ on:
       - playwright.website.config.ts
       - scripts/serve-website.mjs
       - .github/workflows/website.yml
-      - docs/WEBSITE.md
   pull_request:
     paths-ignore:
       - website/**
@@ -16,7 +15,6 @@ on:
       - playwright.website.config.ts
       - scripts/serve-website.mjs
       - .github/workflows/website.yml
-      - docs/WEBSITE.md
   workflow_dispatch:
     inputs:
       release:
@@ -38,6 +36,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node scripts/check-docs.mjs
       - run: npm run format:check
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
@@ -145,4 +144,4 @@ jobs:
         run: |
           python scripts/verify-release.py
           version=$(python -c 'import json; print(json.load(open("package.json"))["version"])')
-          gh release create "v$version" artifacts/packages/* --target "$GITHUB_SHA" --draft --title "Babel Hack $version" --notes-file "docs/releases/$version.md"
+          gh release create "v$version" artifacts/packages/* --target "$GITHUB_SHA" --draft --title "Babel Hack $version" --notes-file "docs/ru/releases/$version.md"

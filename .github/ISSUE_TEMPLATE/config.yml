@@ -1,11 +1,14 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Сообщить об ошибке на своём языке · Bug reports in 14 languages
+    url: https://github.com/mr-lexus/babelhack/blob/main/CONTRIBUTING.md
+    about: Выберите язык и откройте форму в начале статьи. Choose a language and open the form at the top of the guide.
   - name: Вопрос об установке или переводе · Q&A
     url: https://github.com/mr-lexus/babelhack/discussions/categories/q-a
-    about: Помощь с устройствами, языками, моделями и API.
+    about: Устройства, языки, модели и API · Devices, languages, models and APIs
   - name: Предложить изменение · Ideas
     url: https://github.com/mr-lexus/babelhack/discussions/categories/ideas
-    about: Опишите задачу и обсудите решение с участниками проекта.
+    about: Обсудите идею с участниками проекта · Discuss an idea with contributors
   - name: Сообщить об уязвимости · Security
     url: https://github.com/mr-lexus/babelhack/security/policy
-    about: Как передать сведения об уязвимости приватно.
+    about: Приватный канал для сообщения об уязвимости · Report a vulnerability privately

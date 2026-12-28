@@ -1,26 +1,20 @@
-# Изменения
+# История изменений · Changelog
 
-## 0.8.0 — Babel Hack
+[GitHub Releases](https://github.com/mr-lexus/babelhack/releases) · [v0.8.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.8.0) · [v0.7.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.7.0)
 
-- Обновлён значок приложения. Настройки, история и ключи остаются в прежнем профиле.
-- При ошибке чтения настроек приложение защищает профиль от перезаписи.
-- Захват звука останавливается после окончательной ошибки распознавания. При обрыве связи сохраняется порядок фраз.
-- Поиск работает в архиве, удалённая сессия исчезает из обоих окон, а трей показывает завершение демо.
+- [Русский — История изменений](docs/ru/CHANGELOG.md)
+- [English — Changelog](docs/en/CHANGELOG.md)
+- [Українська — Історія змін](docs/uk/CHANGELOG.md)
+- [Deutsch — Änderungsprotokoll](docs/de/CHANGELOG.md)
+- [Français — Journal des modifications](docs/fr/CHANGELOG.md)
+- [Español — Historial de cambios](docs/es/CHANGELOG.md)
+- [Português — Registro de alterações](docs/pt/CHANGELOG.md)
+- [Italiano — Registro delle modifiche](docs/it/CHANGELOG.md)
+- [Nederlands — Wijzigingslogboek](docs/nl/CHANGELOG.md)
+- [Polski — Historia zmian](docs/pl/CHANGELOG.md)
+- [Română — Jurnalul modificărilor](docs/ro/CHANGELOG.md)
+- [日本語 — 変更履歴](docs/ja/CHANGELOG.md)
+- [한국어 — 변경 기록](docs/ko/CHANGELOG.md)
+- [中文 — 更新日志](docs/zh/CHANGELOG.md)
 
-## 0.7.0 — первый публичный Babel Hack
-
-- Новое имя Babel Hack в интерфейсе, окнах, пакетах и репозитории; Apache-2.0.
-- Нативные сборки Windows x64, macOS Intel / Apple Silicon, Linux x64 / ARM64.
-- Установщики, архивы приложения и SHA-256; черновик релиза создаётся только после проверок всей матрицы.
-- Переписаны инструкции установки, разработки и выпуска. Старые профиль, история и ключи сохранены совместимыми; добавлена переменная BABELHACK_DATA_DIR.
-
-## До публичного выпуска
-
-- 0.6.1: устранена двойная системная рамка оверлея Windows.
-- 0.6.0: системный трей, меню быстрых действий, настройки закрытия и сворачивания.
-- 0.5.0: цельные предложения, устойчивый черновик перевода, повтор временных ошибок.
-- 0.4.x: промежуточный перевод, настройки типографики и компактная история, собственная рамка и единый значок.
-- 0.3.0: платформенные аудиоадаптеры и системные хранилища ключей.
-- 0.2.0: переработка сессий, остановки, истории, ошибок и интерфейса.
-
-Детали прежнего аудита сохранены в docs/AUDIT.md; исходные проектные планы — в docs/legacy/.
+[Документация · Documentation](docs/README.md)

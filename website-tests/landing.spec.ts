@@ -302,6 +302,12 @@ test("every app language has a complete static page and an accessible language m
     expect(await page.title()).toContain(heading);
     titles.add(heading);
     expect(await page.content()).not.toContain("{{");
+    const docs = `https://github.com/mr-lexus/babelhack/blob/main/docs/${lang}/`;
+    for (const topic of ["README", "ARCHITECTURE", "PLATFORMS", "SECURITY"]) {
+      await expect(page.locator(`a[href="${docs}${topic}.md"]`)).toHaveCount(
+        topic === "README" ? 2 : 1,
+      );
+    }
     await expect(page.locator(".translated")).toHaveAttribute(
       "lang",
       lang === "en" ? "ru" : lang,

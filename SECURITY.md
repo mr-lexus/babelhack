@@ -1,9 +1,24 @@
-# Безопасность
+# Безопасность · Security
 
-Для непубличного сообщения об уязвимости используйте [GitHub private vulnerability reporting](https://github.com/mr-lexus/babelhack/security/advisories/new). Не публикуйте ключи и личные разговоры в issue. Если форма недоступна, сначала создайте issue с просьбой о приватном канале без деталей уязвимости.
+**[Сообщить приватно · Report privately](https://github.com/mr-lexus/babelhack/security/advisories/new)**
 
-API-ключи хранятся в системном credential store. Аудио отправляется Deepgram; текст, контекст и словарь — OpenAI. История локальная и не шифруется приложением. Демо не отправляет данные этим сервисам. Обработка сервисами зависит от настроек вашего API-аккаунта.
+Если форма недоступна, запросите в [Issues](https://github.com/mr-lexus/babelhack/issues/new/choose) приватный канал без подробностей. Не публикуйте уязвимость, ключи или личные разговоры.
 
-Разрабатывается последняя версия 0.x; исправления выпускаются в новых версиях. Публичные пакеты пока без подписи проверенного издателя (macOS ad-hoc, без notarization). Проверяйте SHA256SUMS и скачивайте из официального репозитория.
+If the form is unavailable, ask for a private channel in [Issues](https://github.com/mr-lexus/babelhack/issues/new/choose). Keep vulnerability details, keys and transcripts private.
 
-`npm audit` и `scripts/audit-rust-dependencies.py` помогают проверять зависимости. Локальный GLib backport описан в `src-tauri/vendor/glib/PATCHES.md`. Обнаружение нового advisory требует оценки фактического пути исполнения; отсутствие отчёта не гарантирует отсутствие проблем.
+- [Русский — Безопасность](docs/ru/SECURITY.md)
+- [English — Security](docs/en/SECURITY.md)
+- [Українська — Безпека](docs/uk/SECURITY.md)
+- [Deutsch — Sicherheit](docs/de/SECURITY.md)
+- [Français — Sécurité](docs/fr/SECURITY.md)
+- [Español — Seguridad](docs/es/SECURITY.md)
+- [Português — Segurança](docs/pt/SECURITY.md)
+- [Italiano — Sicurezza](docs/it/SECURITY.md)
+- [Nederlands — Beveiliging](docs/nl/SECURITY.md)
+- [Polski — Bezpieczeństwo](docs/pl/SECURITY.md)
+- [Română — Securitate](docs/ro/SECURITY.md)
+- [日本語 — セキュリティ](docs/ja/SECURITY.md)
+- [한국어 — 보안](docs/ko/SECURITY.md)
+- [中文 — 安全说明](docs/zh/SECURITY.md)
+
+[Документация · Documentation](docs/README.md)

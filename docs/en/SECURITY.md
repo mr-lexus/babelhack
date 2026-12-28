@@ -1,0 +1,37 @@
+# Security · Babel Hack
+
+[← Documentation](README.md)
+
+**[Report a vulnerability privately](https://github.com/mr-lexus/babelhack/security/advisories/new)**
+
+Include the version, reproduction steps and potential impact. If the form is unavailable, ask for a private channel in [Issues](https://github.com/mr-lexus/babelhack/issues/new/choose) without disclosing details. Keep keys, profiles and conversations private. Fixes ship in new releases of the current 0.x line.
+
+## What can Babel Hack hear?
+
+All audio on the selected output, including notifications. It cannot isolate a single app. The microphone stays off. Deepgram receives audio over WebSocket and returns text as the speaker talks. OpenAI translates each phrase using the previous conversation and your glossary.
+
+## Where is my data stored?
+
+The app does not save audio. It stores unencrypted history locally. You can turn off history. Keys are kept in Credential Manager, Keychain or Secret Service. History is on by default.
+
+The EN → RU demo makes no API calls and saves no history. Live data processing depends on your provider accounts. To disable history, clear **Сохранять историю на компьютере** before starting. Select **Сохранить настройки** to save. Deleting a session leaves exported files intact.
+
+## Profile and upgrades
+
+Quit via the tray before upgrading. Never run two versions on one profile. The profile paths and credential namespace from Interview Translator still work. Set an absolute path in `BABELHACK_DATA_DIR` or the older `INTERVIEW_TRANSLATOR_DATA_DIR` to move the storage location. The OS key store stays the same.
+
+| Operating system | `config.json` · `sessions/` · `app.log` |
+| --- | --- |
+| Windows | `%APPDATA%\interview-translator` |
+| macOS | `~/Library/Application Support/interview-translator` |
+| Linux | `$XDG_CONFIG_HOME/interview-translator` / `~/.config/interview-translator` |
+
+[Installation · SHA256SUMS.txt](PLATFORMS.md) · [System tray](TRAY.md)
+
+## Dependency checks
+
+`npm audit` · [audit-rust-dependencies.py](../../scripts/audit-rust-dependencies.py) · [GLib 0.18.5](../../src-tauri/vendor/glib/PATCHES.md) · [Tests and audits](AUDIT.md)
+
+---
+
+[Русский](../ru/SECURITY.md) · **English** · [Українська](../uk/SECURITY.md) · [Deutsch](../de/SECURITY.md) · [Français](../fr/SECURITY.md) · [Español](../es/SECURITY.md) · [Português](../pt/SECURITY.md) · [Italiano](../it/SECURITY.md) · [Nederlands](../nl/SECURITY.md) · [Polski](../pl/SECURITY.md) · [Română](../ro/SECURITY.md) · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [中文](../zh/SECURITY.md)

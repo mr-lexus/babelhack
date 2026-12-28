@@ -1,11 +1,20 @@
-# Участие в Babel Hack
+# Участие в разработке · Contributing
 
-Установка среды и проверки описаны в [README](README.md) и [PLATFORMS](docs/PLATFORMS.md). Используйте Node.js 22+ и Rust stable, устанавливайте npm-зависимости через `npm ci`. Сохраняйте оба lockfile.
+[Q&A](https://github.com/mr-lexus/babelhack/discussions/categories/q-a) · [Ideas](https://github.com/mr-lexus/babelhack/discussions/categories/ideas) · [Issues](https://github.com/mr-lexus/babelhack/issues/new/choose) · [Security](SECURITY.md)
 
-Перед pull request запустите форматирование, frontend build, Playwright, Rust tests и Clippy. Сетевые и аппаратные тесты с `--ignored` запускаются явно; обычные тесты не должны расходовать API-баланс или записывать личный звук.
+- [Русский — Участие в разработке](docs/ru/CONTRIBUTING.md)
+- [English — Contributing](docs/en/CONTRIBUTING.md)
+- [Українська — Участь у розробці](docs/uk/CONTRIBUTING.md)
+- [Deutsch — Mitwirken](docs/de/CONTRIBUTING.md)
+- [Français — Contribuer](docs/fr/CONTRIBUTING.md)
+- [Español — Cómo contribuir](docs/es/CONTRIBUTING.md)
+- [Português — Como contribuir](docs/pt/CONTRIBUTING.md)
+- [Italiano — Come contribuire](docs/it/CONTRIBUTING.md)
+- [Nederlands — Bijdragen](docs/nl/CONTRIBUTING.md)
+- [Polski — Jak pomóc w rozwoju](docs/pl/CONTRIBUTING.md)
+- [Română — Cum poți contribui](docs/ro/CONTRIBUTING.md)
+- [日本語 — 開発への参加](docs/ja/CONTRIBUTING.md)
+- [한국어 — 기여 방법](docs/ko/CONTRIBUTING.md)
+- [中文 — 参与贡献](docs/zh/CONTRIBUTING.md)
 
-В issue указывайте версию приложения, ОС/архитектуру, шаги воспроизведения и ожидаемое поведение. Не прикладывайте API-ключи, личные транскрипты, `.env` или рабочий профиль. Для воспроизведения используйте демо/синтетический звук.
-
-Изменения переводческого pipeline должны сохранять порядок финальных реплик, исходник при ошибке перевода и ограниченное завершение задач. Обновления оверлея должны затрагивать только изменившиеся React-подписки. Сохраняйте доступные имена элементов и клавиатурное управление.
-
-Вклад распространяется по [Apache-2.0](LICENSE). Лицензии и уведомления сторонних компонентов должны сохраняться.
+[Документация · Documentation](docs/README.md)
