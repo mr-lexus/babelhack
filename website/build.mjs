@@ -5,7 +5,7 @@ const output = new URL("../artifacts/pages/", source);
 const base = "https://mr-lexus.github.io/babelhack/";
 const template = await readFile(new URL("index.html", source), "utf8");
 // Only point to a published release. The desktop version can be ahead of it.
-const version = "0.8.0";
+const version = "0.9.0";
 const locales = {};
 for (const file of await readdir(new URL("locales/", source))) {
   if (!/^[a-z]{2}\.json$/.test(file)) continue;

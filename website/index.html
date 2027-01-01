@@ -42,8 +42,8 @@
     />
     {{alternates}}
     <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles.css?v=080-1" />
-    <script src="site.js?v=080-1" defer></script>
+    <link rel="stylesheet" href="styles.css?v=090-1" />
+    <script src="site.js?v=090-1" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">{{skip}}</a>
@@ -298,7 +298,7 @@
             </div>
             <h3>{{speech}}</h3>
             <p>{{speechText}}</p>
-            <code>Deepgram Nova-3</code>
+            <code>Whisper · Vosk · Deepgram</code>
           </li>
           <li>
             <div class="node">
@@ -310,7 +310,7 @@
             </div>
             <h3>{{translate}}</h3>
             <p>{{translateText}}</p>
-            <code>OpenAI gpt-4.1-mini</code>
+            <code>llama.cpp · Ollama · OpenAI</code>
           </li>
           <li>
             <div class="node">
@@ -487,6 +487,14 @@
                 <path d="M6 18 18 6H7m11 0v11" /></svg
             ></a>
             <p class="requirements">{{windows}}</p>
+            <div class="engines">
+              <a
+                data-asset="windows-x64-engines.zip"
+                href="https://github.com/mr-lexus/babelhack/releases/download/v{{version}}/BabelHack-{{version}}-windows-x64-engines.zip"
+                >Babel Hack Engines · x64 (.zip)</a
+              >
+              <p class="requirements">{{engines}}</p>
+            </div>
           </section>
           <section
             id="panel-macos"
@@ -520,6 +528,15 @@
                 <path d="M6 18 18 6H7m11 0v11" /></svg
             ></a>
             <p class="requirements">{{mac}}</p>
+            <div class="engines">
+              <a
+                id="mac-engines"
+                data-asset="macos-arm64-engines.zip"
+                href="https://github.com/mr-lexus/babelhack/releases/download/v{{version}}/BabelHack-{{version}}-macos-arm64-engines.zip"
+                >Babel Hack Engines · <span>Apple Silicon</span> (.zip)</a
+              >
+              <p class="requirements">{{engines}}</p>
+            </div>
           </section>
           <section
             id="panel-linux"
@@ -554,6 +571,15 @@
                 <path d="M12 3v15m-5-5 5 5 5-5" /></svg
             ></a>
             <p class="requirements">{{linux}}</p>
+            <div class="engines">
+              <a
+                id="linux-engines"
+                data-asset="linux-x64-engines.zip"
+                href="https://github.com/mr-lexus/babelhack/releases/download/v{{version}}/BabelHack-{{version}}-linux-x64-engines.zip"
+                >Babel Hack Engines · <span>x64</span> (.zip)</a
+              >
+              <p class="requirements">{{engines}}</p>
+            </div>
           </section>
           <noscript
             ><a
@@ -603,7 +629,13 @@
           </details>
           <details>
             <summary>{{offlineQ}}</summary>
-            <p>{{offlineA}}</p>
+            <p>
+              {{offlineA}}
+              <a
+                href="https://github.com/mr-lexus/babelhack/blob/main/docs/{{lang}}/README.md"
+                >{{docs}} ↗</a
+              >
+            </p>
           </details>
           <details>
             <summary>{{dataQ}}</summary>

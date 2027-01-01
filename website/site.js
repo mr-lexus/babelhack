@@ -184,22 +184,22 @@ function setDownload(id, asset, label) {
 }
 function updateMac() {
   const arch = document.getElementById("mac-arch").value;
-  setDownload(
-    "mac-download",
-    `macos-${arch}.dmg`,
-    `.dmg · ${arch === "arm64" ? "Apple Silicon" : "Intel"}`,
-  );
+  const chip = arch === "arm64" ? "Apple Silicon" : "Intel";
+  setDownload("mac-download", `macos-${arch}.dmg`, `.dmg · ${chip}`);
   setDownload("mac-zip", `macos-${arch}.app.zip`);
+  setDownload("mac-engines", `macos-${arch}-engines.zip`, chip);
 }
 document.getElementById("mac-arch").addEventListener("change", updateMac);
 function updateLinux() {
   const arch = document.getElementById("linux-arch").value;
   const format = document.getElementById("linux-format").value;
+  const chip = arch === "arm64" ? "ARM64" : "x64";
   setDownload(
     "linux-download",
     `linux-${arch}.${format}`,
-    `.${format} · ${arch === "arm64" ? "ARM64" : "x64"}`,
+    `.${format} · ${chip}`,
   );
+  setDownload("linux-engines", `linux-${arch}-engines.zip`, chip);
 }
 document.getElementById("linux-arch").addEventListener("change", updateLinux);
 document.getElementById("linux-format").addEventListener("change", updateLinux);

@@ -100,12 +100,12 @@ test("the narrated demo only starts on request and keeps both captions in sync",
   await expect(page.locator("#audio-error")).toBeEmpty();
 });
 
-test("download selectors map all 12 release packages and support keyboard tabs", async ({
+test("download selectors map 12 app packages and 5 engine archives with keyboard tabs", async ({
   page,
 }) => {
   await page.goto("./");
   const base =
-    "https://github.com/mr-lexus/babelhack/releases/download/v0.8.0/BabelHack-0.8.0-";
+    "https://github.com/mr-lexus/babelhack/releases/download/v0.9.0/BabelHack-0.9.0-";
   await page.getByRole("tab", { name: "Windows", exact: true }).click();
   await expect(
     page.locator('[data-asset="windows-x64-setup.exe"]'),
@@ -113,6 +113,10 @@ test("download selectors map all 12 release packages and support keyboard tabs",
   await expect(page.locator('[data-asset="windows-x64.exe"]')).toHaveAttribute(
     "href",
     base + "windows-x64.exe",
+  );
+  await expect(page.locator("#panel-windows .engines a")).toHaveAttribute(
+    "href",
+    base + "windows-x64-engines.zip",
   );
   await page
     .getByRole("tab", { name: "Windows", exact: true })
@@ -131,6 +135,13 @@ test("download selectors map all 12 release packages and support keyboard tabs",
       "href",
       base + `macos-${arch}.app.zip`,
     );
+    await expect(page.locator("#mac-engines")).toHaveAttribute(
+      "href",
+      base + `macos-${arch}-engines.zip`,
+    );
+    await expect(page.locator("#mac-engines")).toContainText(
+      arch === "x64" ? "Intel" : "Apple Silicon",
+    );
   }
   await page.getByRole("tab", { name: "Linux", exact: true }).click();
   for (const arch of ["x64", "arm64"])
@@ -140,6 +151,13 @@ test("download selectors map all 12 release packages and support keyboard tabs",
       await expect(page.locator("#linux-download")).toHaveAttribute(
         "href",
         base + `linux-${arch}.${format}`,
+      );
+      await expect(page.locator("#linux-engines")).toHaveAttribute(
+        "href",
+        base + `linux-${arch}-engines.zip`,
+      );
+      await expect(page.locator("#linux-engines")).toContainText(
+        arch === "x64" ? "x64" : "ARM64",
       );
     }
 });
@@ -238,7 +256,14 @@ test("sharing metadata, downloads and FAQ work without JavaScript", async ({
     .getByText("Можно пользоваться без интернета?", { exact: true })
     .click();
   await expect(
-    page.getByText("Живой перевод требует подключения", { exact: false }),
+    page.getByText("Для автономного перевода облачные ключи не нужны.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Задержка зависит от компьютера и модели.", {
+      exact: false,
+    }),
   ).toBeVisible();
   await context.close();
 });
@@ -301,11 +326,16 @@ test("every app language has a complete static page and an accessible language m
     const heading = await page.locator("h1").innerText();
     expect(await page.title()).toContain(heading);
     titles.add(heading);
-    expect(await page.content()).not.toContain("{{");
+    const html = await page.content();
+    expect(html).not.toContain("{{");
+    expect(html).not.toContain("0.8.0");
+    expect(html).toContain("BYOK");
+    expect(html).toContain("releases/download/v0.9.0/SHA256SUMS.txt");
+    await expect(page.locator(".engines a")).toHaveCount(3);
     const docs = `https://github.com/mr-lexus/babelhack/blob/main/docs/${lang}/`;
     for (const topic of ["README", "ARCHITECTURE", "PLATFORMS", "SECURITY"]) {
       await expect(page.locator(`a[href="${docs}${topic}.md"]`)).toHaveCount(
-        topic === "README" ? 2 : 1,
+        topic === "README" ? 3 : 1,
       );
     }
     await expect(page.locator(".translated")).toHaveAttribute(
