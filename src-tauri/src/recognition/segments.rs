@@ -42,12 +42,13 @@ impl Segmenter {
         if frame.is_empty() {
             return self.finish();
         }
-        let energy: i64 = frame
-            .chunks_exact(2)
-            .map(|pair| i64::from(i16::from_le_bytes([pair[0], pair[1]])).pow(2))
+        let (samples, _) = frame.as_chunks::<2>();
+        let energy: i64 = samples
+            .iter()
+            .map(|&pair| i64::from(i16::from_le_bytes(pair)).pow(2))
             .sum();
         self.pcm.extend_from_slice(frame);
-        if energy >= MIN_RMS.pow(2) * (frame.len() / 2) as i64 {
+        if energy >= MIN_RMS.pow(2) * samples.len() as i64 {
             self.last_voice = Some(Instant::now());
             self.silence = 0;
         } else if self.last_voice.is_some() {

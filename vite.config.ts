@@ -6,6 +6,9 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  // Playwright injects the desktop fixture after Vite scans the entry point.
+  // Discover its extra dependency up front to avoid reloading parallel demos.
+  optimizeDeps: { include: ["@tauri-apps/api/mocks"] },
   server: {
     port: 1430,
     strictPort: true,
