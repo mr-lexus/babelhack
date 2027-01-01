@@ -1,28 +1,71 @@
-use crate::{runtime::Runtime, transcript::SourceSnapshot};
-use anyhow::{anyhow, Context};
-use async_openai::types::chat::{
-    ChatCompletionRequestMessage, ChatCompletionRequestSystemMessage,
-    ChatCompletionRequestSystemMessageContent, ChatCompletionRequestUserMessage,
-    ChatCompletionRequestUserMessageContent, CreateChatCompletionRequest,
-    CreateChatCompletionRequestArgs,
+use crate::{
+    config::Config,
+    metrics::Metrics,
+    providers::{Connection, Profile, ResponseMode},
+    runtime::Runtime,
+    transcript::SourceSnapshot,
 };
-use async_openai::{config::OpenAIConfig, Client};
+use anyhow::{anyhow, bail, ensure, Context};
+use eventsource_stream::{EventStreamError, Eventsource};
 use futures_util::StreamExt;
+use serde::{de::IgnoredAny, Deserialize};
+use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
-#[cfg(test)]
-pub fn build_request(
-    snapshot: &SourceSnapshot,
-    cfg: &crate::config::Config,
-) -> anyhow::Result<CreateChatCompletionRequest> {
-    build_request_with_draft(snapshot, cfg, "")
+const MAX_TEXT: usize = 64_000;
+// Cap the wire data too, including SSE metadata and incomplete events.
+const MAX_RESPONSE: usize = 8 * 1024 * 1024;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+
+pub struct Client {
+    connection: Connection,
+    http: reqwest::Client,
 }
 
-fn build_request_with_draft(
+impl Client {
+    pub fn new(connection: Connection) -> anyhow::Result<Self> {
+        ensure!(
+            connection.profile.translates(),
+            "Этот протокол не поддерживает перевод"
+        );
+        let http = connection
+            .http_client()
+            .context("Не удалось создать клиент перевода")?;
+        Ok(Self { connection, http })
+    }
+
+    async fn request(&self, body: Value, wait: Duration) -> anyhow::Result<reqwest::Response> {
+        let request = self
+            .http
+            .post(&self.connection.profile.endpoint)
+            .json(&body);
+        let response = tokio::time::timeout(wait, self.connection.authorize(request).send())
+            .await
+            .context("Сервис перевода не ответил вовремя")?
+            .map_err(reqwest::Error::without_url)
+            .context("Не удалось подключиться к сервису перевода")?;
+        let status = response.status();
+        if status.is_redirection() {
+            bail!("Сервис перевода вернул перенаправление. Проверьте адрес метода.");
+        }
+        response
+            .error_for_status()
+            .map_err(reqwest::Error::without_url)
+            .with_context(|| format!("Сервис перевода вернул HTTP {}", status.as_u16()))
+    }
+}
+
+#[cfg(test)]
+pub fn client(key: String) -> Client {
+    Client::new(Connection::new(Profile::openai(), Some(key)).unwrap()).unwrap()
+}
+
+fn build_request(
     snapshot: &SourceSnapshot,
-    cfg: &crate::config::Config,
+    cfg: &Config,
+    profile: &Profile,
     previous_translation: &str,
-) -> anyhow::Result<CreateChatCompletionRequest> {
+) -> Value {
     let prompt = format!(
         "You are a professional simultaneous interpreter. Translate from {} to {}. \
          Output ONLY the translation. Preserve meaning, names, numbers and technical terms. \
@@ -31,26 +74,20 @@ fn build_request_with_draft(
          Terminology reference (term = preferred translation):\n{}",
         cfg.source_language, cfg.target_language, cfg.glossary
     );
-    let source = serde_json::json!({ "previous_context": snapshot.committed, "speech_to_translate": snapshot.current, "previous_translation": previous_translation }).to_string();
+    let source = json!({
+        "previous_context": snapshot.committed,
+        "speech_to_translate": snapshot.current,
+        "previous_translation": previous_translation,
+    });
     // No temperature: older GPT-5/reasoning models reject that parameter.
-    Ok(CreateChatCompletionRequestArgs::default()
-        .model(&cfg.openai_model)
-        .messages(vec![
-            ChatCompletionRequestMessage::System(ChatCompletionRequestSystemMessage {
-                content: ChatCompletionRequestSystemMessageContent::Text(prompt),
-                name: None,
-            }),
-            ChatCompletionRequestMessage::User(ChatCompletionRequestUserMessage {
-                content: ChatCompletionRequestUserMessageContent::Text(source),
-                name: None,
-            }),
-        ])
-        .stream(true)
-        .build()?)
-}
-
-pub fn client(key: String) -> Client<OpenAIConfig> {
-    Client::with_config(OpenAIConfig::new().with_api_key(key))
+    json!({
+        "model": profile.model,
+        "messages": [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": source.to_string()},
+        ],
+        "stream": profile.response_mode == ResponseMode::Stream,
+    })
 }
 
 // Publish complete words, not subword tokens. CJK has no word spaces.
@@ -83,13 +120,18 @@ pub(crate) fn mask_unstable_tail(text: &str) -> &str {
 }
 
 pub fn retryable(error: &anyhow::Error) -> bool {
-    use async_openai::error::OpenAIError;
-    if let Some(e) = error.downcast_ref::<OpenAIError>() {
-        return match e {
-            OpenAIError::Reqwest(_) | OpenAIError::StreamError(_) => true,
-            OpenAIError::ApiError(e) => e.status_code.is_server_error(),
-            _ => false,
-        };
+    if let Some(e) = error.downcast_ref::<reqwest::Error>() {
+        return e.status().map_or_else(
+            || {
+                !e.is_builder()
+                    && (e.is_timeout()
+                        || e.is_connect()
+                        || e.is_request()
+                        || e.is_body()
+                        || e.is_decode())
+            },
+            |status| status.is_server_error(),
+        );
     }
     error
         .downcast_ref::<tokio::time::error::Elapsed>()
@@ -98,9 +140,10 @@ pub fn retryable(error: &anyhow::Error) -> bool {
 
 pub async fn translate(
     snapshot: &SourceSnapshot,
-    client: &Client<OpenAIConfig>,
+    client: &Client,
     rt: &Runtime,
     provisional: bool,
+    first_display: &std::sync::OnceLock<Instant>,
 ) -> anyhow::Result<String> {
     let state = rt.snapshot();
     let same_passage = !state.translation_source.is_empty()
@@ -128,6 +171,7 @@ pub async fn translate(
             if !should_present(&previous, text, complete) {
                 return;
             }
+            first_display.get_or_init(Instant::now);
             previous = text.to_string();
             rt.update(|v| {
                 v.current = text.to_string();
@@ -146,9 +190,9 @@ pub(crate) fn should_present(previous: &str, candidate: &str, complete: bool) ->
 #[cfg(test)]
 pub async fn stream_translation(
     snapshot: &SourceSnapshot,
-    client: &Client<OpenAIConfig>,
-    cfg: &crate::config::Config,
-    metrics: &crate::metrics::Metrics,
+    client: &Client,
+    cfg: &Config,
+    metrics: &Metrics,
     on_text: impl FnMut(&str, bool),
 ) -> anyhow::Result<String> {
     stream_translation_with_draft(snapshot, client, cfg, metrics, "", on_text).await
@@ -156,74 +200,390 @@ pub async fn stream_translation(
 
 pub(crate) async fn stream_translation_with_draft(
     snapshot: &SourceSnapshot,
-    client: &Client<OpenAIConfig>,
-    cfg: &crate::config::Config,
-    metrics: &crate::metrics::Metrics,
+    client: &Client,
+    cfg: &Config,
+    metrics: &Metrics,
     previous_translation: &str,
+    on_text: impl FnMut(&str, bool),
+) -> anyhow::Result<String> {
+    let profile = &client.connection.profile;
+    let request = build_request(snapshot, cfg, profile, previous_translation);
+    let start = Instant::now();
+    let wait = Duration::from_secs(if profile.is_local() { 45 } else { 8 });
+    let response = client.request(request, wait).await?;
+    read_completion(response, profile.response_mode, metrics, start, on_text).await
+}
+
+/// A probe may have to load a local model. Never include the session's glossary,
+/// previous captions or audio in this independent, bounded request.
+pub async fn probe(connection: &Connection) -> anyhow::Result<()> {
+    let client = Client::new(connection.clone())?;
+    let snapshot = SourceSnapshot {
+        committed: String::new(),
+        current: "Good morning.".into(),
+        is_final: true,
+    };
+    let request = build_request(&snapshot, &Config::default(), &connection.profile, "");
+    tokio::time::timeout(PROBE_TIMEOUT, async {
+        let start = Instant::now();
+        let response = client.request(request, PROBE_TIMEOUT).await?;
+        read_completion(
+            response,
+            connection.profile.response_mode,
+            &Metrics::new(),
+            start,
+            |_, _| {},
+        )
+        .await
+    })
+    .await
+    .context(
+        "Модель перевода не ответила за 60 секунд. Дождитесь загрузки и повторите проверку.",
+    )??;
+    Ok(())
+}
+
+// Only require fields used for text translation. Compatible servers may omit
+// model metadata or add fields such as usage and reasoning.
+#[derive(Deserialize)]
+struct Completion {
+    choices: Option<Vec<Choice>>,
+    error: Option<IgnoredAny>,
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    message: Option<Message>,
+    delta: Option<Message>,
+    finish_reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Message {
+    content: Option<String>,
+    refusal: Option<IgnoredAny>,
+}
+
+fn read_choice(data: &[u8], mode: ResponseMode) -> anyhow::Result<(String, bool)> {
+    let completion: Completion = serde_json::from_slice(data)
+        .map_err(|_| anyhow!("Неверный формат ответа сервиса перевода"))?;
+    ensure!(
+        completion.error.is_none(),
+        "Сервис перевода сообщил об ошибке"
+    );
+    let choices = completion
+        .choices
+        .context("В ответе сервиса перевода отсутствует choices")?;
+    let Some(choice) = choices.into_iter().next() else {
+        // A final usage event may have an empty choices array.
+        return Ok((String::new(), false));
+    };
+    let finished = match choice.finish_reason.as_deref() {
+        Some("stop") => true,
+        None => false,
+        Some("length") => bail!("Модель достигла лимита длины перевода"),
+        Some(_) => bail!("Модель не завершила перевод"),
+    };
+    let message = match mode {
+        ResponseMode::Full => choice.message,
+        ResponseMode::Stream => choice.delta,
+    };
+    if let Some(message) = message {
+        ensure!(message.refusal.is_none(), "Модель отклонила перевод");
+        return Ok((message.content.unwrap_or_default(), finished));
+    }
+    ensure!(
+        finished && mode == ResponseMode::Stream,
+        "Неверный формат сообщения перевода"
+    );
+    Ok((String::new(), finished))
+}
+
+async fn read_completion(
+    response: reqwest::Response,
+    mode: ResponseMode,
+    metrics: &Metrics,
+    start: Instant,
     mut on_text: impl FnMut(&str, bool),
 ) -> anyhow::Result<String> {
-    let request = build_request_with_draft(snapshot, cfg, previous_translation)?;
-    let start = Instant::now();
-    let mut stream =
-        tokio::time::timeout(Duration::from_secs(8), client.chat().create_stream(request))
-            .await
-            .context("OpenAI: превышено время подключения (8 с)")?
-            .context("OpenAI: не удалось начать перевод; проверьте ключ, модель и баланс")?;
-    let mut full = String::new();
-    let mut last_emit = Instant::now();
-    let mut first = true;
-    let mut emitted = String::new();
-    let mut finished = false;
-    loop {
-        let chunk = tokio::time::timeout(Duration::from_secs(15), stream.next())
-            .await
-            .context("OpenAI: поток перевода не отвечает (15 с)")?;
-        let Some(chunk) = chunk else {
-            break;
-        };
-        let chunk = chunk.context("OpenAI: поток перевода прерван")?;
-        if let Some(choice) = chunk.choices.first() {
-            if let Some(reason) = &choice.finish_reason {
-                if *reason != async_openai::types::chat::FinishReason::Stop {
-                    return Err(anyhow!("OpenAI: перевод не завершён ({reason:?})"));
-                }
-                finished = true;
+    let mut remaining = MAX_RESPONSE;
+    let mut bytes = response.bytes_stream().map(move |part| {
+        let mut part = part
+            .map_err(reqwest::Error::without_url)
+            .context("Соединение с сервисом перевода прервано")?;
+        // eventsource-stream 0.2.3 indexes a leading UTF-8 BOM at byte one.
+        if remaining == MAX_RESPONSE && part.starts_with(b"\xef") {
+            ensure!(
+                part.starts_with(b"\xef\xbb\xbf"),
+                "Неверное начало ответа перевода"
+            );
+            part = part.slice(3..);
+            ensure!(
+                !part.starts_with(b"\xef"),
+                "Неверное начало ответа перевода"
+            );
+        }
+        remaining = remaining
+            .checked_sub(part.len())
+            .context("Ответ сервиса перевода слишком большой")?;
+        Ok::<_, anyhow::Error>(part)
+    });
+    let (full, finished) = match mode {
+        ResponseMode::Full => {
+            let mut data = Vec::new();
+            while let Some(part) = bytes.next().await {
+                data.extend_from_slice(&part?);
             }
-            if let Some(delta) = &choice.delta.content {
+            let result = read_choice(&data, mode)?;
+            if !result.0.is_empty() {
+                metrics.push_ttft(start.elapsed().as_millis() as f64);
+            }
+            result
+        }
+        ResponseMode::Stream => {
+            // Poll the response in the owning future. Cancelling an obsolete
+            // draft drops the socket reader immediately, including while idle.
+            let mut events = bytes.eventsource();
+            let mut full = String::new();
+            let mut last_emit = Instant::now();
+            let mut emitted = 0;
+            let mut finished = false;
+            while let Some(event) = events.next().await {
+                let event = event.map_err(|error| match error {
+                    EventStreamError::Transport(e) => e,
+                    _ => anyhow!("Некорректный поток событий перевода"),
+                })?;
+                if event.event == "error" {
+                    bail!("Сервис перевода прервал поток с ошибкой");
+                }
+                if event.event == "keepalive" || event.data.is_empty() {
+                    continue;
+                }
+                if event.data.trim() == "[DONE]" {
+                    break;
+                }
+                let (delta, stop) = read_choice(event.data.as_bytes(), mode)?;
+                ensure!(
+                    !finished || delta.is_empty(),
+                    "Получен текст после завершения перевода"
+                );
+                finished |= stop;
                 if delta.is_empty() {
                     continue;
                 }
-                if first {
+                if full.is_empty() {
                     metrics.push_ttft(start.elapsed().as_millis() as f64);
-                    first = false;
                 }
-                full.push_str(delta);
-                if full.len() > 64_000 {
-                    return Err(anyhow!("OpenAI: ответ превышает допустимый размер"));
-                }
+                full.push_str(&delta);
+                ensure!(
+                    full.len() <= MAX_TEXT,
+                    "Перевод превышает допустимый размер"
+                );
                 let visible = readable_prefix(&full);
-                if !visible.is_empty()
-                    && visible != emitted
-                    && (emitted.is_empty() || last_emit.elapsed() >= Duration::from_millis(80))
+                if visible.len() > emitted
+                    && (emitted == 0 || last_emit.elapsed() >= Duration::from_millis(80))
                 {
                     on_text(visible, false);
-                    emitted = visible.to_string();
+                    emitted = visible.len();
                     last_emit = Instant::now();
                 }
             }
+            (full, finished)
         }
-    }
-    if !finished || full.trim().is_empty() {
-        return Err(anyhow!("OpenAI вернул пустой или незавершённый перевод"));
-    }
-    on_text(full.trim(), true);
+    };
+    ensure!(
+        full.len() <= MAX_TEXT,
+        "Перевод превышает допустимый размер"
+    );
+    let text = full.trim();
+    ensure!(
+        finished && !text.is_empty(),
+        "Пустой или незавершённый перевод"
+    );
+    on_text(text, true);
     metrics.push_total(start.elapsed().as_millis() as f64);
-    Ok(full.trim().to_string())
+    Ok(text.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::providers::Auth;
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+        net::TcpListener,
+    };
+
+    async fn local_service(
+        mode: ResponseMode,
+        auth: Auth,
+        status: &str,
+        body: &str,
+    ) -> (Connection, tokio::task::JoinHandle<(String, Value)>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let profile = Profile {
+            endpoint: format!(
+                "http://{}/custom/v1/chat/completions",
+                listener.local_addr().unwrap()
+            ),
+            auth,
+            response_mode: mode,
+            model: "custom/translator".into(),
+            credential_ref: None,
+            ..Profile::openai()
+        };
+        let conn = Connection::new(profile, Some("synthetic-key".into())).unwrap();
+        let content_type = match mode {
+            ResponseMode::Full => "application/json",
+            ResponseMode::Stream => "text/event-stream",
+        };
+        let reply = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(&mut socket);
+            let mut headers = String::new();
+            while !headers.ends_with("\r\n\r\n") {
+                assert!(reader.read_line(&mut headers).await.unwrap() > 0);
+            }
+            let len = headers
+                .to_ascii_lowercase()
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let mut data = vec![0; len];
+            reader.read_exact(&mut data).await.unwrap();
+            socket.write_all(reply.as_bytes()).await.unwrap();
+            (headers, serde_json::from_slice(&data).unwrap())
+        });
+        (conn, server)
+    }
+
+    #[tokio::test]
+    async fn probe_uses_only_synthetic_data_and_the_selected_auth_and_format() {
+        for (mode, auth, body) in [
+            (ResponseMode::Full, Auth::None, r#"{"choices":[{"message":{"content":"Доброе утро."},"finish_reason":"stop"}]}"#),
+            (ResponseMode::Stream, Auth::Bearer, "data: {\"choices\":[{\"delta\":{\"content\":\"Доброе утро.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"),
+        ] {
+            let (conn, server) = local_service(mode, auth, "200 OK", body).await;
+            probe(&conn).await.unwrap();
+            let (headers, data) = server.await.unwrap();
+            assert!(headers.starts_with("POST /custom/v1/chat/completions "));
+            let headers = headers.to_ascii_lowercase();
+            if auth == Auth::None {
+                assert!(!headers.contains("authorization:"));
+                assert!(!headers.contains("synthetic-key"));
+            } else {
+                assert!(headers.contains("authorization: bearer synthetic-key\r\n"));
+            }
+            assert_eq!(data["model"], "custom/translator");
+            assert_eq!(data["stream"], mode == ResponseMode::Stream);
+            assert_eq!(serde_json::from_str::<Value>(data["messages"][1]["content"].as_str().unwrap()).unwrap(),
+                json!({"speech_to_translate":"Good morning.","previous_context":"","previous_translation":""}));
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_requests_keep_status_but_never_echo_provider_data() {
+        for (status, retry) in [
+            ("401 Unauthorized", false),
+            ("503 Unavailable", true),
+            ("307 Temporary Redirect\r\nLocation: /another", false),
+            ("200 OK", false),
+        ] {
+            let (conn, server) = local_service(
+                ResponseMode::Full,
+                Auth::Bearer,
+                status,
+                r#"{"error":{"message":"private response"}}"#,
+            )
+            .await;
+            let error = probe(&conn).await.unwrap_err();
+            server.await.unwrap();
+            assert_eq!(retryable(&error), retry);
+            assert!(!format!("{error:#}").contains("private"));
+            assert!(!format!("{error:#}").contains("synthetic-key"));
+            if status.starts_with('4') || status.starts_with('5') {
+                assert!(error.to_string().contains(&status[..3]));
+            }
+            if status.starts_with('3') {
+                assert!(error.to_string().contains("перенаправление"));
+            }
+        }
+    }
+
+    fn response(body: impl Into<reqwest::Body>) -> reqwest::Response {
+        tokio_tungstenite::tungstenite::http::Response::new(body.into()).into()
+    }
+
+    #[tokio::test]
+    async fn stream_handles_split_utf8_keepalives_and_usage() {
+        let data = concat!(
+            ": heartbeat\r\n\r\n",
+            "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Доброе \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"утро.\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+            "data: {\"choices\":[],\"usage\":{\"total_tokens\":42}}\n\n",
+            "data: [DONE]\n\n",
+        );
+        let chunks =
+            futures_util::stream::iter(data.as_bytes().chunks(1).map(Ok::<_, std::io::Error>));
+        let metrics = Metrics::new();
+        let mut updates = Vec::new();
+        let result = read_completion(
+            response(reqwest::Body::wrap_stream(chunks)),
+            ResponseMode::Stream,
+            &metrics,
+            Instant::now(),
+            |text, complete| updates.push((text.to_owned(), complete)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, "Доброе утро.");
+        assert_eq!(updates, vec![("Доброе".into(), false), (result, true)]);
+        assert_eq!(metrics.snapshot().ttft.count, 1);
+        assert_eq!(metrics.snapshot().total.count, 1);
+    }
+
+    #[tokio::test]
+    async fn partial_or_invalid_data_never_produces_a_final() {
+        let partial = "data: {\"choices\":[{\"delta\":{\"content\":\"first word\"}}]}\n\n";
+        for data in [
+            partial.to_owned(),
+            format!("{partial}data: [DONE]\n\n"),
+            format!("{partial}data: {{\"error\":{{\"message\":\"private\"}}}}\n\n"),
+            format!("{partial}data: {{\"choices\":[{{\"finish_reason\":\"length\"}}]}}\n\n"),
+            format!("{partial}event: error\ndata: private\n\n"),
+            format!("{partial}data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}},\"finish_reason\":\"stop\"}}]}}\n\n", "a".repeat(MAX_TEXT)),
+        ] {
+            let error = read_completion(response(data), ResponseMode::Stream, &Metrics::new(),
+                Instant::now(), |_, complete| assert!(!complete)).await.unwrap_err();
+            assert!(!retryable(&error));
+            assert!(!error.to_string().contains("private"));
+        }
+        for body in [
+            r#"{"choices":[{"message":{"content":"unfinished"}}]}"#,
+            r#"{"choices":[{"message":{"content":""},"finish_reason":"stop"}]}"#,
+            r#"{"choices":[{"message":{"content":"refused","refusal":"No"},"finish_reason":"stop"}]}"#,
+            "invalid response",
+        ] {
+            read_completion(
+                response(body),
+                ResponseMode::Full,
+                &Metrics::new(),
+                Instant::now(),
+                |_, _| panic!("Unexpected translation"),
+            )
+            .await
+            .unwrap_err();
+        }
+    }
+
     #[test]
     fn speculative_tail_is_masked_on_unicode_boundaries() {
         assert_eq!(
@@ -273,16 +633,16 @@ mod tests {
     }
     #[test]
     fn reasoning_models_do_not_receive_temperature() {
-        let cfg = crate::config::Config {
-            openai_model: "gpt-5-nano".into(),
-            ..Default::default()
+        let profile = Profile {
+            model: "gpt-5-nano".into(),
+            ..Profile::openai()
         };
         let snap = SourceSnapshot {
             committed: "Context".into(),
             current: "Hello".into(),
             is_final: true,
         };
-        let value = serde_json::to_value(build_request(&snap, &cfg).unwrap()).unwrap();
+        let value = build_request(&snap, &Config::default(), &profile, "");
         assert!(value.get("temperature").is_none() || value["temperature"].is_null());
         assert_eq!(value["model"], "gpt-5-nano");
         assert!(value["messages"][1]["content"]
@@ -306,39 +666,26 @@ mod tests {
             current: "Could you tell me about your experience in software engineering?".into(),
             is_final: true,
         };
-        let client = Client::with_config(OpenAIConfig::new().with_api_key(key));
+        let client = client(key);
         let started = Instant::now();
-        let result = tokio::time::timeout(Duration::from_secs(45), async {
-            let mut stream = client
-                .chat()
-                .create_stream(build_request(&snap, &cfg).unwrap())
-                .await
-                .expect("OpenAI request failed");
-            let mut text = String::new();
-            let mut finished = false;
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.expect("OpenAI stream failed");
-                if let Some(choice) = chunk.choices.first() {
-                    if let Some(delta) = &choice.delta.content {
-                        text.push_str(delta);
-                    }
-                    if choice.finish_reason == Some(async_openai::types::chat::FinishReason::Stop) {
-                        finished = true;
-                    }
-                }
-            }
-            assert!(finished, "Stream must finish normally");
-            text
-        })
+        let mut finished = false;
+        let result = tokio::time::timeout(
+            Duration::from_secs(45),
+            stream_translation(&snap, &client, &cfg, &Metrics::new(), |_, complete| {
+                finished |= complete
+            }),
+        )
         .await
-        .expect("OpenAI smoke timeout");
+        .expect("OpenAI smoke timeout")
+        .expect("OpenAI request failed");
+        assert!(finished, "Stream must finish normally");
         assert!(
             result.chars().any(|c| ('а'..='я').contains(&c)),
             "Expected Russian translation"
         );
         println!(
             "OpenAI {}: {} ms; translation: {}",
-            cfg.openai_model,
+            client.connection.profile.model,
             started.elapsed().as_millis(),
             result
         );

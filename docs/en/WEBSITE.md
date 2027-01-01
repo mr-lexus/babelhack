@@ -21,7 +21,7 @@ Playback uses a local English recording without translation APIs or audio captur
 
 ## Checks and deployment
 
-Local tests use installed Chrome and Playwright WebKit. They check languages against `LANGUAGES` in `src/types.ts`, playback, all 12 downloads, keyboard focus, metadata and pages without JavaScript. Layouts span 320–1440 px. Axe runs at 390 and 1440 px.
+Local tests use installed Chrome and Playwright WebKit. They check languages against `LANGUAGES` in `src/types.ts`, playback, all 17 downloads, keyboard focus, metadata and pages without JavaScript. Layouts span 320–1440 px. Axe runs at 390 and 1440 px.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ After a [desktop release](RELEASING.md), verify the packages, `SHA256SUMS.txt`, 
 ## Site assets
 
 For the 1200 × 630 preview, edit `website-tests/social-card.html` and run `node website-tests/render-social-card.mjs`. If you rename `social-card-v3.png`, update the template and tests.
+
+Capture only the app window with a demo profile. Show captions over a neutral image. Keep the desktop, other apps and personal details out of screenshots and videos.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — A 14-second recording made with Sound. Cue times are in `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Windows demo screenshots. Use `?overlay=1` for the subtitle window.

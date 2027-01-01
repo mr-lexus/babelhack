@@ -2,6 +2,10 @@
 
 [← Documentation](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Les profils de reconnaissance et de traduction sont désormais distincts. Vous pouvez utiliser vos propres clés et passerelles, ainsi que des modèles locaux pour Whisper et llama.cpp. La langue de l’interface, disponible en 14 langues, est enregistrée indépendamment des langues source et cible.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Meilleure gestion des déconnexions, recherche dans les archives et nouvelle icône. Les profils existants sont conservés.

@@ -1,6 +1,6 @@
 [package]
 name = "babelhack"
-version = "0.8.0"
+version = "0.9.0"
 description = "Cross-platform system audio translator with live subtitles"
 edition = "2021"
 license = "Apache-2.0"
@@ -29,7 +29,10 @@ dirs = "6"
 cpal = { version = "0.18.1", default-features = false }
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
 url = "2"
-async-openai = { version = "0.41", features = ["chat-completion"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream", "multipart"] }
+eventsource-stream = "0.2"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }

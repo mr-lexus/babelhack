@@ -6,6 +6,10 @@ import tomllib
 
 root = Path(__file__).resolve().parents[1]
 version = json.loads((root / "package.json").read_text())["version"]
+lock = json.loads((root / "package-lock.json").read_text())
+assert version == lock["version"] == lock["packages"][""]["version"]
+crates = tomllib.loads((root / "src-tauri/Cargo.lock").read_text())["package"]
+assert [entry["version"] for entry in crates if entry["name"] == "babelhack"] == [version]
 assert version == json.loads((root / "src-tauri/tauri.conf.json").read_text())["version"]
 assert version == tomllib.loads((root / "src-tauri/Cargo.toml").read_text())["package"]["version"]
 directory = root / "artifacts/packages"
@@ -18,6 +22,7 @@ for platform, suffixes in {
     "linux-arm64": [".deb", ".rpm", ".AppImage"],
 }.items():
     expected.update(f"BabelHack-{version}-{platform}{suffix}" for suffix in suffixes)
+    expected.add(f"BabelHack-{version}-{platform}-engines.zip")
 actual = {p.name for p in directory.iterdir() if p.name != "SHA256SUMS.txt"}
 if actual != expected:
     raise RuntimeError(f"Missing: {expected - actual}; unexpected: {actual - expected}")

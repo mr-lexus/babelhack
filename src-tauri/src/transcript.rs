@@ -24,6 +24,14 @@ impl TranscriptReconciler {
         Self::default()
     }
 
+    /// Segment-based engines provide an entire utterance after detecting a
+    /// pause. Do not send it as a speculative translation or add a second wait.
+    pub fn complete_utterance(&mut self, text: &str) -> Option<SourceSnapshot> {
+        self.current_utterance.clear();
+        self.sentence_buffer = text.trim().into();
+        self.flush()
+    }
+
     pub fn update(
         &mut self,
         transcript: &str,
@@ -271,6 +279,20 @@ mod tests {
             assert_eq!(sentence.current, text);
             assert_eq!(sentence.committed, previous);
         }
+    }
+
+    #[test]
+    fn complete_utterance_replaces_draft_without_a_second_silence_timer() {
+        let mut r = TranscriptReconciler::new();
+        r.update("I can come", false, false);
+        let first = r.complete_utterance("I cannot come").unwrap();
+        assert!(first.is_final);
+        assert_eq!(first.current, "I cannot come");
+        assert!(r.preview().is_none());
+        assert!(r.complete_utterance("").is_none());
+        let second = r.complete_utterance("I cannot come").unwrap();
+        assert_eq!(second.committed, first.current);
+        assert_eq!(second.current, first.current);
     }
     #[test]
     fn abbreviations_commas_and_semicolons_are_not_sentence_boundaries() {

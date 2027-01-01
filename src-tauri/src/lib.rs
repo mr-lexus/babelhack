@@ -2,11 +2,16 @@ mod audio;
 mod config;
 mod coordinator;
 mod dg;
+mod engines;
 mod history;
+mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_tap;
 mod metrics;
+mod model_files;
 mod platform;
+mod providers;
+mod recognition;
 mod runtime;
 mod secure;
 mod transcript;
@@ -24,7 +29,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{mpsc, watch};
 
 pub struct AppState {
+    labels: Mutex<Arc<i18n::Labels>>,
     session: tokio::sync::Mutex<Option<Session>>,
+    starting: tokio::sync::Notify,
     current: Mutex<Option<Arc<Runtime>>>,
     closing: AtomicBool,
     close_to_tray: AtomicBool,
@@ -52,9 +59,19 @@ impl Drop for Session {
     }
 }
 impl AppState {
+    fn labels(&self) -> Arc<i18n::Labels> {
+        self.labels.lock().unwrap().clone()
+    }
+
+    fn set_language(&self, language: &str) {
+        *self.labels.lock().unwrap() = Arc::new(i18n::Labels::load(language));
+    }
+
     fn new() -> Self {
         Self {
+            labels: Mutex::default(),
             session: tokio::sync::Mutex::new(None),
+            starting: tokio::sync::Notify::new(),
             current: Mutex::new(None),
             closing: AtomicBool::new(false),
             close_to_tray: AtomicBool::new(true),
@@ -69,8 +86,8 @@ impl AppState {
 struct ConfigStatus {
     #[serde(flatten)]
     config: config::Config,
-    has_deepgram: bool,
-    has_openai: bool,
+    credential_status: std::collections::HashMap<String, &'static str>,
+    ready: bool,
     credential_error: Option<String>,
     platform: platform::PlatformInfo,
     tray_available: bool,
@@ -86,11 +103,23 @@ fn read_config() -> Result<ConfigStatus, String> {
     let mut cfg = config::load()?;
     cfg.deepgram_key = None;
     cfg.openai_key = None;
-    let (has_deepgram, has_openai, credential_error) = secure::status();
+    let (credential_status, mut ready, mut credential_error) = secure::status(&cfg);
+    if let Ok((speech, translation)) = cfg.selected() {
+        for profile in [speech, translation].into_iter().filter(|p| p.managed()) {
+            if let Err(reason) = providers::Connection::check_model(profile) {
+                ready = false;
+                credential_error = Some(format!("{} — {reason}", profile.name));
+                break;
+            }
+        }
+    }
+    for profile in &mut cfg.profiles {
+        profile.credential_ref = None;
+    }
     Ok(ConfigStatus {
         config: cfg,
-        has_deepgram,
-        has_openai,
+        credential_status,
+        ready,
         credential_error,
         platform: platform::info(),
         tray_available: tray::AVAILABLE.load(Ordering::SeqCst),
@@ -100,8 +129,8 @@ fn read_config() -> Result<ConfigStatus, String> {
 #[serde(rename_all = "camelCase")]
 struct SetConfigArgs {
     config: config::Config,
-    deepgram_key: Option<String>,
-    openai_key: Option<String>,
+    #[serde(default)]
+    credential_changes: Vec<secure::CredentialChange>,
 }
 #[tauri::command]
 async fn set_config(app: AppHandle, args: SetConfigArgs) -> Result<(), String> {
@@ -113,24 +142,31 @@ fn save_config(app: AppHandle, args: SetConfigArgs) -> Result<(), String> {
     let _guard = config::CONFIG_LOCK.lock().unwrap();
     let old = config::load()?;
     let mut cfg = args.config;
-    cfg.openai_model = cfg.openai_model.trim().into();
+    for profile in &mut cfg.profiles {
+        profile.model = profile.model.trim().into();
+        profile.name = profile.name.trim().into();
+        profile.endpoint = profile.endpoint.trim().into();
+    }
     cfg.validate()?;
     // Geometry belongs to the overlay; a stale settings form must not overwrite it.
     cfg.overlay_x = old.overlay_x;
     cfg.overlay_y = old.overlay_y;
     cfg.overlay_width = old.overlay_width;
     cfg.overlay_height = old.overlay_height;
-    cfg.deepgram_key = old.deepgram_key;
-    cfg.openai_key = old.openai_key;
-    if let Some(key) = args.deepgram_key.filter(|s| !s.trim().is_empty()) {
-        secure::set_deepgram_key(key.trim())?;
-        cfg.deepgram_key = None;
+    secure::save(&old, &mut cfg, args.credential_changes)?;
+    if cfg.ui_language != old.ui_language {
+        app.state::<AppState>().set_language(&cfg.ui_language);
+        let handle = app.clone();
+        if let Err(e) = app.run_on_main_thread(move || {
+            let labels = handle.state::<AppState>().labels();
+            tray::relabel(&handle, &labels);
+            if let Some(window) = handle.get_webview_window("overlay") {
+                let _ = window.set_title(&labels.overlay_title());
+            }
+        }) {
+            log::warn!("Failed to refresh native labels: {e}");
+        }
     }
-    if let Some(key) = args.openai_key.filter(|s| !s.trim().is_empty()) {
-        secure::set_openai_key(key.trim())?;
-        cfg.openai_key = None;
-    }
-    config::save(&cfg).map_err(|e| format!("Не удалось сохранить настройки: {e}"))?;
     app.state::<AppState>()
         .close_to_tray
         .store(cfg.close_to_tray, Ordering::SeqCst);
@@ -140,6 +176,62 @@ fn save_config(app: AppHandle, args: SetConfigArgs) -> Result<(), String> {
     let _ = app.emit("config-changed", ());
     Ok(())
 }
+#[derive(Deserialize)]
+struct TestArgs {
+    profile: providers::Profile,
+    key: Option<String>,
+}
+
+#[derive(Serialize)]
+struct TestResult {
+    elapsed_ms: u64,
+    warning: Option<String>,
+}
+
+#[tauri::command]
+async fn test_connection(args: TestArgs) -> Result<TestResult, String> {
+    let connection = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = config::CONFIG_LOCK.lock().unwrap();
+        let mut profile = args.profile;
+        profile.credential_ref = config::load()?
+            .profile(&profile.id)
+            .filter(|saved| saved.same_target(&profile))
+            .and_then(|saved| saved.credential_ref.clone());
+        secure::connection(&profile, args.key)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let managed = connection.profile.managed();
+    let started = std::time::Instant::now();
+    let connection = connection.prepare().await?;
+    let startup = started.elapsed().as_millis();
+    let started = std::time::Instant::now();
+    if connection.profile.translates() {
+        translate::probe(&connection).await
+    } else {
+        recognition::probe(&connection).await
+    }
+    .map_err(|e| e.to_string())?;
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let mut notes = Vec::new();
+    if managed {
+        notes.push(format!("Подготовка модели заняла {startup} мс."));
+    }
+    if matches!(
+        connection.profile.protocol,
+        providers::Protocol::WhisperCpp
+            | providers::Protocol::AudioTranscriptions
+            | providers::Protocol::ManagedWhisper
+    ) && elapsed_ms > recognition::PROBE_MS
+    {
+        notes.push("Обработка тестового звука дольше самого фрагмента. Субтитры могут отставать. Попробуйте меньшую модель.".into());
+    }
+    Ok(TestResult {
+        elapsed_ms,
+        warning: (!notes.is_empty()).then(|| notes.join(" ")),
+    })
+}
+
 #[tauri::command]
 async fn list_output_devices() -> Result<Vec<audio::OutputDevice>, String> {
     tauri::async_runtime::spawn_blocking(audio::list_output_devices)
@@ -198,28 +290,54 @@ async fn start_session(
     if guard.is_some() {
         return Err("Сессия уже запущена".into());
     }
+    let cancelled = state.starting.notified();
     let demo = demo.unwrap_or(false);
-    let (cfg, keys) = tauri::async_runtime::spawn_blocking(move || {
+    let (cfg, connections) = tauri::async_runtime::spawn_blocking(move || {
         let _guard = config::CONFIG_LOCK.lock().unwrap();
         let mut cfg = config::load()?;
         cfg.deepgram_key = None;
         cfg.openai_key = None;
-        let keys = if demo {
+        let connections = if demo {
             cfg.source_language = "en".into();
             cfg.target_language = "ru".into();
             cfg.save_history = false;
+            cfg.validate_common()?;
             None
         } else {
-            Some((secure::get_deepgram_key()?, secure::get_openai_key()?))
+            cfg.validate_common()?;
+            let (speech, translation) = cfg.selected()?;
+            Some((
+                secure::connection(speech, None)?,
+                secure::connection(translation, None)?,
+            ))
         };
-        cfg.validate()?;
-        Ok::<_, String>((cfg, keys))
+        Ok::<_, String>((cfg, connections))
     })
     .await
     .map_err(|e| e.to_string())??;
     if state.closing.load(Ordering::SeqCst) {
         return Err("Приложение завершает работу".into());
     }
+    // Load both models before capture, so startup cannot overflow the audio buffer.
+    let route = connections.as_ref().map(|(speech, translation)| {
+        format!(
+            "Звук → {} · Текст, контекст и словарь → {}",
+            speech.profile.recipient(),
+            translation.profile.recipient()
+        )
+    });
+    let loading = connections
+        .as_ref()
+        .filter(|(speech, translation)| speech.profile.managed() || translation.profile.managed())
+        .map(|_| std::time::Instant::now());
+    let connections = if let Some((speech, translation)) = connections {
+        tokio::select! {
+            _ = cancelled => return Err("Запуск отменён".into()),
+            result = async { tokio::try_join!(speech.prepare(), translation.prepare()) } => Some(result?),
+        }
+    } else {
+        None
+    };
     let title = title
         .unwrap_or_default()
         .trim()
@@ -228,14 +346,17 @@ async fn start_session(
         .collect::<String>();
     let title = if title.is_empty() {
         if demo {
-            "Знакомство с переводчиком".into()
+            state.labels().text("Знакомство с переводчиком").into()
         } else {
-            "Новая сессия".into()
+            state.labels().text("Новая сессия").into()
         }
     } else {
         title
     };
-    let rt = Arc::new(Runtime::new(app.clone(), cfg, title));
+    let rt = Arc::new(Runtime::new(Some(app.clone()), cfg, title));
+    if let Some(started) = loading {
+        rt.metrics.prepared(started.elapsed());
+    }
     let (audio_tx, audio_rx) = mpsc::channel(50);
     let (stop, stop_rx) = watch::channel(false);
     let mut session = Session {
@@ -250,13 +371,16 @@ async fn start_session(
         session.start_audio()?;
     }
     *state.current.lock().unwrap() = Some(rt.clone());
-    rt.update(|v| v.demo = demo);
+    rt.update(|v| {
+        v.demo = demo;
+        v.route = route;
+    });
     rt.persist(&rt.record.lock().unwrap());
-    if let Some((dg_key, oa_key)) = keys {
+    if let Some((speech, translation)) = connections {
         let (jobs_tx, jobs_rx) = mpsc::channel(32);
         let (previews_tx, previews_rx) = watch::channel(None);
-        session.tasks.push(tokio::spawn(dg::run(
-            dg_key,
+        session.tasks.push(tokio::spawn(recognition::run(
+            speech,
             audio_rx,
             jobs_tx,
             previews_tx,
@@ -266,7 +390,7 @@ async fn start_session(
         session.tasks.push(tokio::spawn(coordinator::run(
             jobs_rx,
             previews_rx,
-            oa_key,
+            translation,
             rt.clone(),
         )));
     } else {
@@ -349,6 +473,13 @@ async fn pause_session(state: State<'_, AppState>) -> Result<(), String> {
     }
     s.rt.paused.store(true, Ordering::Relaxed);
     s.stop_audio().await;
+    if !s.demo {
+        // An empty packet marks the pause after all PCM already captured.
+        tokio::time::timeout(Duration::from_secs(1), s.audio_tx.send(Vec::new()))
+            .await
+            .map_err(|_| "Распознавание не успело обработать паузу")?
+            .map_err(|_| "Распознавание остановлено. Начните новый сеанс.")?;
+    }
     s.rt.update(|_| {});
     Ok(())
 }
@@ -378,13 +509,20 @@ async fn resume_session(state: State<'_, AppState>) -> Result<(), String> {
 }
 #[tauri::command]
 async fn stop_session(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.starting.notify_waiters();
     let mut guard = state.session.lock().await;
     if let Some(mut s) = guard.take() {
         s.stop_audio().await;
         s.rt.status("stopping", None);
         let _ = s.stop.send(true);
         // Drain final recognition + queued translations within a bounded shutdown.
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
+        let local = !s.demo
+            && s.rt
+                .cfg
+                .selected()
+                .is_ok_and(|(speech, translation)| speech.is_local() || translation.is_local());
+        let deadline =
+            tokio::time::Instant::now() + Duration::from_secs(if local { 60 } else { 8 });
         for mut task in s.tasks.drain(..) {
             if tokio::time::timeout_at(deadline, &mut task).await.is_err() {
                 task.abort();
@@ -520,14 +658,23 @@ async fn export_session(
     format: String,
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let record = get_session(id, state).await?;
+    let labels = state.labels();
+    let mut record = get_session(id, state).await?;
+    if format != "json" {
+        for entry in &mut record.entries {
+            if entry.translation.is_empty() {
+                let fallback = entry.error.as_deref().unwrap_or("Перевод не завершён");
+                entry.error = Some(labels.text(fallback).into());
+            }
+        }
+    }
     let content = export_text(&record, &format)?;
     let name = format!("babelhack-{}.{}", record.id, format);
     let ext = format.clone();
     let file = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .add_filter("Transcript", &[&ext])
+            .add_filter(labels.text("Лента разговора"), &[&ext])
             .set_file_name(&name)
             .blocking_save_file()
     })
@@ -577,6 +724,12 @@ pub fn run() {
             tray::minimize_main_window,
             get_config,
             set_config,
+            test_connection,
+            model_files::list_models,
+            model_files::download_model,
+            model_files::cancel_download,
+            model_files::import_model,
+            model_files::remove_model,
             list_output_devices,
             start_session,
             pause_session,
@@ -609,6 +762,7 @@ pub fn run() {
             app.state::<AppState>()
                 .minimize_to_tray
                 .store(cfg.minimize_to_tray, Ordering::SeqCst);
+            app.state::<AppState>().set_language(&cfg.ui_language);
             if let Err(e) = tray::setup(app.handle()) {
                 log::warn!("Tray unavailable; normal window close/minimize retained: {e}");
             }
@@ -641,7 +795,7 @@ pub fn run() {
                 "overlay",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("Babel Hack · Субтитры")
+            .title(app.state::<AppState>().labels().overlay_title())
             .inner_size(640.0, 260.0)
             .min_inner_size(280.0, 120.0)
             .decorations(false)

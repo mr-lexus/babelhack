@@ -2,15 +2,17 @@
 
 [← 文档](README.md)
 
-`is_final` 表示一段语音已确认。仅凭 `speech_final` 和 `UtteranceEnd` 无法断句。遇到可能的句末后，如果出现新的独立语句，或 650 毫秒没有新文本，程序就确认句末。其他情况下等待 1,800 毫秒。如果仍有未确认的后续内容，计时器不会触发断句。缩写和长停顿可能导致误判。
+静音约 480 毫秒或连续说话达 10 秒后，程序开始处理该段音频。SSE 分次返回译文，JSON 一次性返回完整结果。如果处理两秒测试音频的时间超过两秒，请尝试较小的模型。
+
+**Deepgram** · `is_final` 表示一段语音已确认。仅凭 `speech_final` 和 `UtteranceEnd` 无法断句。遇到可能的句末后，如果出现新的独立语句，或 650 毫秒没有新文本，程序就确认句末。其他情况下等待 1,800 毫秒。如果仍有未确认的后续内容，计时器不会触发断句。缩写和长停顿可能导致误判。
 
 达到 72 个词或 600 个字符后，程序在已确认的数据包边界处断句。连接中断时，已确认的部分送去翻译，未确认的尾部单独标注警告。
 
-达到 3 个词或 16 个字符后开始请求草稿，两次请求至少间隔 750 毫秒。OpenAI 会收到当前语句、上文、术语表和适用的草稿。原文更正后会取消过时的请求。内容一致时，草稿可直接用作定稿。程序约每 80 毫秒显示一次完整的词，暂时保留末尾两个词或四个中日韩字符。改写后的开头会等到响应完成再显示。
+**SSE** · 达到 3 个词或 16 个字符后开始请求草稿，两次请求至少间隔 750 毫秒。所选翻译服务 会收到当前语句、上文、术语表和适用的草稿。原文更正后会取消过时的请求。内容一致时，草稿可直接用作定稿。程序约每 80 毫秒显示一次完整的词，暂时保留末尾两个词或四个中日韩字符。改写后的开头会等到响应完成再显示。
 
-草稿的时限为 5 秒，定稿每次尝试的时限为 10 秒。遇到超时、网络错误或 HTTP 5xx 时，定稿请求在 250 毫秒后重试一次。空响应或缺少 `Stop` 的数据流视为失败。原文保留在原位并标有错误。下次翻译成功后警告消失。
+草稿的时限为 5 秒，定稿每次尝试的时限为 10 秒。遇到超时、网络错误或 HTTP 5xx 时，定稿请求在 250 毫秒后重试一次。空响应或缺少 `finish_reason: "stop"` 的数据流视为失败。原文保留在原位并标有错误。下次翻译成功后警告消失。
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## 验证
 

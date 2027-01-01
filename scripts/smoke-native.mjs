@@ -48,9 +48,10 @@ const status = await main.evaluate(async () => {
     stable_device_ids: devices.every(
       (d) => typeof d.id === "string" && typeof d.name === "string",
     ),
-    has_deepgram: c.has_deepgram,
-    has_openai: c.has_openai,
-    model: c.openai_model,
+    ready: c.ready,
+    has_profiles:
+      Array.isArray(c.profiles) &&
+      c.profiles.every((p) => !("key" in p) && !("api_key" in p)),
     device_count: devices.length,
   };
 });
@@ -63,6 +64,8 @@ expect(status.os).toBe(
       : "linux",
 );
 expect(status.stable_device_ids).toBe(true);
+expect(status.has_profiles).toBe(true);
+expect(typeof status.ready).toBe("boolean");
 const windowState = (command) =>
   main.evaluate(
     (command) =>
@@ -155,6 +158,33 @@ await main
   .click();
 await expect(main.getByLabel("Переводить на", { exact: true })).toHaveValue(
   "de",
+);
+// Locale changes must reach both WebViews without changing the saved pair.
+const uiLanguage = main.locator("#ui-language");
+const languagePair = () =>
+  main.evaluate(async () => {
+    const config = await window.__TAURI_INTERNALS__.invoke("get_config");
+    return [config.source_language, config.target_language];
+  });
+const pair = await languagePair();
+await uiLanguage.selectOption("en");
+await main.locator(".save-bar button").click();
+await expect(main.locator("html")).toHaveAttribute("lang", "en");
+await expect(overlay.locator("html")).toHaveAttribute("lang", "en");
+await expect(overlay.getByLabel("Hide captions")).toBeAttached();
+await main.reload();
+await main.locator(".sidebar .nav-item").last().click();
+await expect(uiLanguage).toHaveValue("en");
+await expect(main.getByLabel("Translate to", { exact: true })).toHaveValue(
+  "de",
+);
+expect(await languagePair()).toEqual(pair);
+await uiLanguage.selectOption("ru");
+await main.locator(".save-bar button").click();
+await expect(main.locator("html")).toHaveAttribute("lang", "ru");
+await expect(overlay.locator("html")).toHaveAttribute("lang", "ru");
+console.log(
+  "Native interface language, overlay and independent language pair: PASS",
 );
 // Only synthetic history is written, in the explicitly selected isolated profile.
 const fixtureId = `123456789-${process.pid}`;

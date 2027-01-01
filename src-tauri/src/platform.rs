@@ -3,6 +3,7 @@ use serde::Serialize;
 #[derive(Clone, Serialize)]
 pub struct PlatformInfo {
     pub os: &'static str,
+    pub engines_dir: Option<String>,
     pub label: &'static str,
     pub credential_store: &'static str,
     pub audio_backend: &'static str,
@@ -28,6 +29,9 @@ pub fn info() -> PlatformInfo {
     };
     PlatformInfo {
         os: std::env::consts::OS,
+        engines_dir: crate::engines::engines_dir()
+            .ok()
+            .map(|dir| dir.display().to_string()),
         label,
         credential_store,
         audio_backend,

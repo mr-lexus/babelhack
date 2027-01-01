@@ -2,11 +2,11 @@
 
 [← Documentation](README.md)
 
-Hiding the window keeps the session, captions and unsaved settings active. On Windows, left-click the icon to restore the window or right-click for the menu. On macOS and Linux, click the icon and select **Показать окно** (show window). The menu controls translation, captions and settings. Capture starts only on request.
+Hiding the window keeps the session, captions and unsaved settings active. On Windows, left-click the icon to restore the window or right-click for the menu. On macOS and Linux, click the icon and select **Show window**. The menu controls translation, captions and settings. Capture starts only on request.
 
 `close_to_tray` defaults to on for Windows and macOS, off for Linux. Linux may need an AppIndicator extension. `minimize_to_tray` is independent and off by default. If tray creation fails, closing and minimizing work normally. Hiding on macOS hides the Dock icon too.
 
-Choose **Завершить сессию** (end session) after the demo. **Выйти из приложения** (quit) and system Quit both stop capture, wait for pending work and save history if enabled. Repeated exit requests run shutdown only once.
+Choose **End session** after the demo. **Quit app** and system Quit both stop capture, wait for pending work and save history if enabled. Repeated exit requests run shutdown only once.
 
 ## Verification
 

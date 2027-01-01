@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 화면 테스트와 네이티브 빌드 5종이 끝날 때까지 기다립니다. macOS에서는 `codesign`으로 무결성을, `lipo`로 아키텍처를 확인합니다. Apple 공증 없이 임시 서명만 적용합니다. Windows 패키지에는 Authenticode 서명이 없습니다. 서명 키는 Git에 올리지 마세요.
 
-스크립트가 패키지를 모아 버전, 이름, 크기를 확인한 뒤 `SHA256SUMS.txt`를 생성합니다. 초안에 패키지가 정확히 12개 있고 체크섬 파일이 있는지 확인합니다.
+스크립트가 패키지를 모아 버전, 이름, 크기를 확인한 뒤 `SHA256SUMS.txt`를 생성합니다. 초안에 패키지가 정확히 17개 있고 체크섬 파일이 있는지 확인합니다.
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 릴리스 노트, 테스트한 커밋, CI 결과를 대조합니다. 사용 가능한 기기에서 설치와 데모를 시험합니다. 게시할 때 `<version>`을 실제 버전 번호로 바꿉니다.
 

@@ -1,6 +1,38 @@
+export type Profile = {
+  id: string;
+  name: string;
+  protocol:
+    | "deepgram"
+    | "vosk"
+    | "whisper_cpp"
+    | "audio_transcriptions"
+    | "managed_whisper"
+    | "managed_llama"
+    | "chat_completions";
+  endpoint: string;
+  model: string;
+  auth: "none" | "bearer" | "token" | "api_key";
+  response_mode: "stream" | "full";
+  acceleration?: "cpu" | "gpu";
+};
+export type ModelFile = {
+  id: string;
+  name: string;
+  kind: "whisper" | "llama";
+  bytes: number;
+  installed: boolean;
+  managed: boolean;
+  license: string;
+  source: string;
+};
+export type CredentialChanges = Record<string, string | null>;
+
 export type Config = {
-  openai_model: string;
-  deepgram_model: string;
+  schema_version: number;
+  ui_language: string;
+  profiles: Profile[];
+  speech_profile_id: string;
+  translation_profile_id: string;
   source_language: string;
   target_language: string;
   glossary: string;
@@ -27,6 +59,7 @@ export type Config = {
 };
 export type OutputDevice = { id: string; name: string };
 export type PlatformInfo = {
+  engines_dir?: string | null;
   os: string;
   label: string;
   credential_store: string;
@@ -50,14 +83,18 @@ export type ConfigStatus = Config & {
   platform: PlatformInfo;
   credential_error: string | null;
   tray_available: boolean;
-  has_deepgram: boolean;
-  has_openai: boolean;
+  credential_status: Record<
+    string,
+    "saved" | "missing" | "unavailable" | "unchecked" | "none"
+  >;
+  ready: boolean;
 };
 export type CaptionCue = { id: number; text: string; untranslated?: boolean };
 export type SessionState = {
   version: number;
   active: boolean;
   demo: boolean;
+  route: string | null;
   source_language: string;
   target_language: string;
   save_history: boolean;
@@ -104,6 +141,11 @@ export type Stats = {
   max: number;
 };
 export type MetricsPayload = {
+  preparation_ms: number | null;
+  speech_to_first: Stats;
+  speech_to_final: Stats;
+  recognition: Stats;
+  backlog: Stats;
   ttft: Stats;
   total: Stats;
   last_ttft: number | null;
@@ -125,10 +167,32 @@ export const LANGUAGES: Record<string, string> = {
   zh: "中文",
 };
 export const DEFAULT_CONFIG: ConfigStatus = {
-  has_deepgram: false,
-  has_openai: false,
-  openai_model: "gpt-4.1-mini",
-  deepgram_model: "nova-3",
+  schema_version: 1,
+  ui_language: "ru",
+  profiles: [
+    {
+      id: "deepgram",
+      name: "Deepgram",
+      protocol: "deepgram",
+      endpoint: "wss://api.deepgram.com/v1/listen",
+      model: "nova-3",
+      auth: "token",
+      response_mode: "stream",
+    },
+    {
+      id: "openai",
+      name: "OpenAI",
+      protocol: "chat_completions",
+      endpoint: "https://api.openai.com/v1/chat/completions",
+      model: "gpt-4.1-mini",
+      auth: "bearer",
+      response_mode: "stream",
+    },
+  ],
+  speech_profile_id: "deepgram",
+  translation_profile_id: "openai",
+  credential_status: { deepgram: "missing", openai: "missing" },
+  ready: false,
   source_language: "en",
   target_language: "ru",
   glossary: "",
@@ -160,6 +224,7 @@ export const EMPTY_STATE: SessionState = {
   version: 0,
   active: false,
   demo: false,
+  route: null,
   source_language: "en",
   target_language: "ru",
   save_history: false,

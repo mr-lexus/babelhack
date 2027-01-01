@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 Wacht op de interfacetests en alle vijf native builds. Op macOS controleert `codesign` de integriteit en `lipo` de architectuur. De ondertekening is ad hoc, zonder notarisatie door Apple. Windows-pakketten hebben geen Authenticode-handtekening. Bewaar ondertekeningssleutels buiten Git.
 
-De scripts verzamelen de pakketten, controleren versies, namen en bestandsgroottes en genereren `SHA256SUMS.txt`. Het concept moet precies 12 pakketten en het bestand met controlesommen bevatten.
+De scripts verzamelen de pakketten, controleren versies, namen en bestandsgroottes en genereren `SHA256SUMS.txt`. Het concept moet precies 17 pakketten en het bestand met controlesommen bevatten.
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 Controleer de toelichting, de geteste commit en de CI-resultaten. Test de installatie en de demo op beschikbare apparaten. Vervang voor publicatie `<version>` door het versienummer.
 

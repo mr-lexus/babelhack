@@ -21,7 +21,7 @@ node scripts/serve-website.mjs
 
 ## 测试与部署
 
-本地测试使用已安装的 Chrome 和 Playwright 的 WebKit。测试对照 `src/types.ts` 中的 `LANGUAGES` 检查语言列表，并验证播放、12 个下载选项、键盘焦点、元数据和禁用 JavaScript 后的页面。测试宽度为 320 至 1440 像素。Axe 在 390 和 1440 像素宽度下运行。
+本地测试使用已安装的 Chrome 和 Playwright 的 WebKit。测试对照 `src/types.ts` 中的 `LANGUAGES` 检查语言列表，并验证播放、17 个下载选项、键盘焦点、元数据和禁用 JavaScript 后的页面。测试宽度为 320 至 1440 像素。Axe 在 390 和 1440 像素宽度下运行。
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ npx prettier --check website/index.html website/styles.css website/site.js websi
 ## 网站资源
 
 制作 1200 × 630 像素的预览图时，编辑 `website-tests/social-card.html` 并运行 `node website-tests/render-social-card.mjs`。如果重命名 `social-card-v3.png`，请同步更新模板和测试。
+
+使用演示配置，只截取应用窗口。为字幕单独准备干净的背景图片。检查截图和视频，确保其中没有桌面、其他应用或个人信息。
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — 使用 Sound 制作的 14 秒录音。每句台词的开始时间在 `site.js` 中设置。
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Windows 版演示截图。使用 `?overlay=1` 打开字幕窗口。

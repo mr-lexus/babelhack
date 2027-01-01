@@ -1,3 +1,4 @@
+import { useT } from "./i18n";
 import { useEffect, useState, type PropsWithChildren } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { command, desktop, errorText, on } from "./api";
@@ -19,6 +20,7 @@ export default function DesktopFrame({
   children,
   config,
 }: PropsWithChildren<{ config: ConfigStatus | null }>) {
+  const t = useT();
   const closeToTray = config?.tray_available && config.close_to_tray;
   const [maximized, setMaximized] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -94,7 +96,7 @@ export default function DesktopFrame({
         (!focused ? " is-unfocused" : "")
       }
     >
-      <header className="window-titlebar" aria-label="Управление окном">
+      <header className="window-titlebar" aria-label={t("Управление окном")}>
         <div
           className="window-drag-area"
           onMouseDown={(e) => {
@@ -108,14 +110,14 @@ export default function DesktopFrame({
         >
           <BrandMark size={20} />
           <span>Babel Hack</span>
-          {closing && <small role="status">Завершение сессии…</small>}
+          {closing && <small role="status">{t("Завершение сессии…")}</small>}
         </div>
         <div className="window-controls">
           {desktop && config?.tray_available && (
             <button
               className="window-tray"
-              aria-label="Свернуть в трей"
-              title="Свернуть в трей"
+              aria-label={t("Свернуть в трей")}
+              title={t("Свернуть в трей")}
               disabled={closing}
               onClick={() => void run("tray")}
             >
@@ -126,8 +128,8 @@ export default function DesktopFrame({
           )}
           <button
             className="window-minimize"
-            aria-label="Свернуть окно"
-            title="Свернуть"
+            aria-label={t("Свернуть окно")}
+            title={t("Свернуть")}
             disabled={!desktop || closing}
             onClick={() => void run("minimize")}
           >
@@ -138,9 +140,9 @@ export default function DesktopFrame({
           <button
             className="window-maximize"
             aria-label={
-              maximized ? "Восстановить размер окна" : "Развернуть окно"
+              maximized ? t("Восстановить размер окна") : t("Развернуть окно")
             }
-            title={maximized ? "Восстановить размер" : "Развернуть"}
+            title={maximized ? t("Восстановить размер") : t("Развернуть")}
             disabled={!desktop || closing}
             onClick={() => void run("maximize")}
           >
@@ -155,12 +157,12 @@ export default function DesktopFrame({
           <button
             className="window-close"
             aria-label={
-              closeToTray ? "Закрыть окно в трей" : "Закрыть приложение"
+              closeToTray ? t("Закрыть окно в трей") : t("Закрыть приложение")
             }
             title={
               closeToTray
-                ? "Скрыть в трей — перевод продолжится"
-                : "Выйти из приложения"
+                ? t("Скрыть в трей — перевод продолжится")
+                : t("Выйти из приложения")
             }
             disabled={!desktop || closing}
             onClick={() => void run("close")}
@@ -173,9 +175,9 @@ export default function DesktopFrame({
       </header>
       {error && (
         <div className="window-error" role="alert">
-          {error}
+          {t.message(error)}
           <button
-            aria-label="Скрыть ошибку управления окном"
+            aria-label={t("Скрыть ошибку управления окном")}
             onClick={() => setError("")}
           >
             ×

@@ -2,11 +2,11 @@
 
 [← Dokumentation](README.md)
 
-Beim Ausblenden bleiben Sitzung, Untertitel und ungespeicherte Einstellungen erhalten. Unter Windows stellt ein Linksklick auf das Symbol das Fenster wieder her, ein Rechtsklick öffnet das Menü. Unter macOS und Linux klicken Sie auf das Symbol und wählen **Показать окно** (Fenster anzeigen). Das Menü steuert Übersetzung, Untertitel und Einstellungen. Die Aufnahme beginnt nur auf Anforderung.
+Beim Ausblenden bleiben Sitzung, Untertitel und ungespeicherte Einstellungen erhalten. Unter Windows stellt ein Linksklick auf das Symbol das Fenster wieder her, ein Rechtsklick öffnet das Menü. Unter macOS und Linux klicken Sie auf das Symbol und wählen **Fenster anzeigen**. Das Menü steuert Übersetzung, Untertitel und Einstellungen. Die Aufnahme beginnt nur auf Anforderung.
 
 `close_to_tray` ist unter Windows und macOS standardmäßig aktiv, unter Linux inaktiv. Linux benötigt eventuell eine AppIndicator-Erweiterung. `minimize_to_tray` ist unabhängig und standardmäßig aus. Falls das Symbol nicht erstellt werden kann, funktionieren Schließen und Minimieren wie gewohnt. Unter macOS verschwindet auch das Dock-Symbol.
 
-Wählen Sie nach der Demo **Завершить сессию** (Sitzung beenden). **Выйти из приложения** (Programm beenden) und der Systembefehl zum Beenden stoppen die Aufnahme, warten auf offene Aufgaben und speichern bei aktivierter Option den Verlauf. Auch bei mehreren Anfragen läuft dieser Vorgang nur einmal.
+Wählen Sie nach der Demo **Sitzung beenden**. **App beenden** und der Systembefehl zum Beenden stoppen die Aufnahme, warten auf offene Aufgaben und speichern bei aktivierter Option den Verlauf. Auch bei mehreren Anfragen läuft dieser Vorgang nur einmal.
 
 ## Prüfung
 

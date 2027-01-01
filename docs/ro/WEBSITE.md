@@ -21,7 +21,7 @@ Demonstrația redă o înregistrare locală în engleză, fără captură audio 
 
 ## Teste și publicare
 
-Testele locale folosesc Chrome instalat și WebKit din Playwright. Compară limbile cu `LANGUAGES` din `src/types.ts` și verifică redarea, cele 12 descărcări, focalizarea cu tastatura, metadatele și paginile fără JavaScript. Lățimile variază între 320 și 1440 px. Axe rulează la 390 și 1440 px.
+Testele locale folosesc Chrome instalat și WebKit din Playwright. Compară limbile cu `LANGUAGES` din `src/types.ts` și verifică redarea, cele 17 descărcări, focalizarea cu tastatura, metadatele și paginile fără JavaScript. Lățimile variază între 320 și 1440 px. Axe rulează la 390 și 1440 px.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ După [publicarea aplicației](RELEASING.md), verifică pachetele, `SHA256SUMS.t
 ## Resursele site-ului
 
 Pentru previzualizarea de 1200 × 630 pixeli, editează `website-tests/social-card.html` și rulează `node website-tests/render-social-card.mjs`. Dacă redenumești `social-card-v3.png`, actualizează șablonul și testele.
+
+Capturează doar fereastra aplicației cu un profil demonstrativ. Alege un fundal neutru pentru subtitrări. Asigură-te că în capturi și videoclipuri nu apar desktopul, alte programe sau date personale.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — Înregistrare de 14 secunde creată cu Sound. Momentele de început ale replicilor sunt în `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Capturi de ecran ale demonstrației pe Windows. Folosește `?overlay=1` pentru fereastra de subtitrări.

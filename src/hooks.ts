@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { command, on, errorText } from "./api";
 import type { ConfigStatus } from "./types";
+import { loadLanguage } from "./i18n";
 
 export { useSession, useSessionSelector } from "./session-store";
 export function useConfig() {
@@ -13,7 +14,8 @@ export function useConfig() {
       if (disposed) return;
       const request = ++revision;
       return command<ConfigStatus>("get_config")
-        .then((c) => {
+        .then(async (c) => {
+          await loadLanguage(c.ui_language);
           if (!disposed && request === revision) {
             setConfig(c);
             setError("");

@@ -8,19 +8,21 @@ Indica la versione, i passaggi per riprodurla e il possibile impatto. Se il modu
 
 ## Cosa sente Babel Hack?
 
-Tutto l’audio dell’uscita selezionata, incluse le notifiche. Non è possibile isolare una singola app. Il microfono non viene utilizzato. Deepgram riceve l’audio tramite WebSocket e restituisce il testo mentre la persona parla. OpenAI traduce ogni frase usando le battute precedenti e il tuo glossario.
+Tutto l’audio dell’uscita selezionata, incluse le notifiche. Non è possibile isolare una singola app. Il microfono non viene utilizzato.
+
+Il riconoscitore riceve l’audio. In modalità ibrida con riconoscimento locale, il traduttore cloud riceve testo, contesto e glossario. Controlla entrambe le destinazioni. La chiave è associata al profilo, all’indirizzo, al protocollo e al metodo di autenticazione. Anche un server locale può inoltrare dati.
 
 ## Dove sono conservati i dati?
 
 L’app non salva l’audio. La cronologia resta sul computer senza cifratura e può essere disattivata. Le chiavi sono in Credential Manager, Keychain o Secret Service. La cronologia è attiva per impostazione predefinita.
 
-La demo EN → RU non chiama le API e non salva la cronologia. In diretta l’elaborazione dipende dai tuoi account presso i fornitori. Deseleziona **Сохранять историю на компьютере** prima di iniziare per disattivare la cronologia. Fai clic su **Сохранить настройки** per salvare. Eliminare una sessione mantiene intatti i file esportati.
+La demo EN → RU non chiama le API e non salva la cronologia. In diretta l’elaborazione dipende dai tuoi account presso i fornitori. Deseleziona **Salva la cronologia sul computer** prima di iniziare per disattivare la cronologia. Fai clic su **Salva impostazioni** per salvare. Eliminare una sessione mantiene intatti i file esportati.
 
 ## Profilo e aggiornamenti
 
 Esci dall’area di notifica prima di aggiornare. Non avviare due versioni con lo stesso profilo. Restano validi i percorsi e lo spazio dei nomi delle chiavi di Interview Translator. Per cambiare cartella indica un percorso assoluto in `BABELHACK_DATA_DIR` o nella variabile precedente `INTERVIEW_TRANSLATOR_DATA_DIR`. Il portachiavi di sistema resta invariato.
 
-| Sistema operativo | `config.json` · `sessions/` · `app.log` |
+| Sistema operativo | `config.json` · `sessions/` · `app.log` · `models/` |
 | --- | --- |
 | Windows | `%APPDATA%\interview-translator` |
 | macOS | `~/Library/Application Support/interview-translator` |

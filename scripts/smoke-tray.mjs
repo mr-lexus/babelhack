@@ -44,8 +44,7 @@ expect(config.tray_available).toBe(true);
 await invoke("set_config", {
   args: {
     config: { ...config, close_to_tray: true, minimize_to_tray: false },
-    deepgramKey: null,
-    openaiKey: null,
+    credentialChanges: [],
   },
 });
 await invoke("start_session", { demo: true });

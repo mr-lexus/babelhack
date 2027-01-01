@@ -1,20 +1,6 @@
-use crate::{
-    coordinator::Job,
-    runtime::Runtime,
-    transcript::{SourceSnapshot, TranscriptReconciler},
-};
-use anyhow::{anyhow, Context};
-use futures_util::{SinkExt, StreamExt};
+use crate::transcript::{SourceSnapshot, TranscriptReconciler};
+use anyhow::{bail, Context};
 use serde::Deserialize;
-use std::{
-    sync::{atomic::Ordering, Arc},
-    time::Duration,
-};
-use tokio::sync::{mpsc, watch};
-use tokio_tungstenite::{
-    connect_async,
-    tungstenite::{client::IntoClientRequest, Message},
-};
 
 #[derive(Deserialize)]
 #[serde(tag = "type")]
@@ -29,10 +15,8 @@ enum Response {
         from_finalize: bool,
     },
     UtteranceEnd,
-    Error {
-        #[serde(default)]
-        description: String,
-    },
+    Metadata,
+    Error,
     #[serde(other)]
     Other,
 }
@@ -45,11 +29,11 @@ struct Alternative {
     transcript: String,
 }
 
-fn stream_url(cfg: &crate::config::Config) -> String {
-    let mut url = url::Url::parse("wss://api.deepgram.com/v1/listen").expect("static URL");
+pub fn stream_url(endpoint: &str, model: &str, language: &str) -> anyhow::Result<String> {
+    let mut url = url::Url::parse(endpoint).context("Некорректный адрес распознавания")?;
     url.query_pairs_mut().extend_pairs([
-        ("model", cfg.deepgram_model.as_str()),
-        ("language", cfg.source_language.as_str()),
+        ("model", model),
+        ("language", language),
         ("encoding", "linear16"),
         ("sample_rate", "16000"),
         ("channels", "1"),
@@ -59,216 +43,67 @@ fn stream_url(cfg: &crate::config::Config) -> String {
         ("endpointing", "300"),
         ("utterance_end_ms", "1000"),
     ]);
-    url.into()
+    Ok(url.into())
 }
 
-#[cfg(test)]
-fn finalize_due(elapsed: Duration, has_interim: bool, stopping: bool) -> bool {
-    !stopping && has_interim && elapsed >= Duration::from_millis(2400)
-}
-
-pub async fn run(
-    key: String,
-    mut audio_rx: mpsc::Receiver<Vec<u8>>,
-    jobs: mpsc::Sender<Job>,
-    previews: watch::Sender<Option<SourceSnapshot>>,
-    rt: Arc<Runtime>,
-    mut stop: watch::Receiver<bool>,
-) {
-    let mut failures = 0u32;
-    loop {
-        if *stop.borrow() {
-            break;
+pub fn decode(
+    text: &str,
+    reconciler: &mut TranscriptReconciler,
+) -> anyhow::Result<Option<SourceSnapshot>> {
+    let response: Response = serde_json::from_str(text).context("Некорректный ответ Deepgram")?;
+    Ok(match response {
+        Response::Results {
+            is_final,
+            speech_final,
+            from_finalize,
+            channel,
+        } => {
+            let text = channel
+                .alternatives
+                .first()
+                .map_or("", |a| a.transcript.as_str());
+            reconciler.update(text, is_final, speech_final || (is_final && from_finalize))
         }
-        let since = tokio::time::Instant::now();
-        let result = run_session(&key, &mut audio_rx, &jobs, &previews, &rt, &mut stop).await;
-        if *stop.borrow() {
-            break;
-        }
-        match result {
-            Ok(()) => break,
-            Err(e) => {
-                if since.elapsed() > Duration::from_secs(60) {
-                    failures = 0;
-                }
-                failures += 1;
-                let text = format!("{e:#}");
-                if ["401", "403", "400", "402", "Очередь"]
-                    .iter()
-                    .any(|c| text.contains(c))
-                    || failures >= 8
-                {
-                    rt.paused.store(true, Ordering::Relaxed);
-                    rt.status(
-                        "error",
-                        Some(format!(
-                            "Deepgram: {text}. Остановите сессию и проверьте настройки."
-                        )),
-                    );
-                    break;
-                }
-                let delay = (1u64 << failures.min(4)).min(16);
-                rt.status("reconnecting", Some(format!("Соединение потеряно. Повтор через {delay} с. Звук за время разрыва не восстанавливается.")));
-                while audio_rx.try_recv().is_ok() {}
-                tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_secs(delay)) => {},
-                    _ = stop.changed() => break,
-                }
-                while audio_rx.try_recv().is_ok() {}
-            }
-        }
-    }
+        // Never forward server text. A gateway can echo credentials or a transcript.
+        Response::Error => bail!("Deepgram сообщил об ошибке распознавания"),
+        Response::UtteranceEnd | Response::Metadata | Response::Other => None,
+    })
 }
 
-fn publish(
-    snapshot: SourceSnapshot,
-    reconciler: &TranscriptReconciler,
-    jobs: &mpsc::Sender<Job>,
-    previews: &watch::Sender<Option<SourceSnapshot>>,
-    rt: &Runtime,
-) -> anyhow::Result<()> {
-    // A new sentence can commit its predecessor and have its own interim.
-    // Send only the most recent source to the windows, once per ASR update.
-    let preview = if snapshot.is_final {
-        let next = reconciler.preview();
-        rt.update(|v| v.source = next.as_ref().unwrap_or(&snapshot).current.clone());
-        enqueue(snapshot, jobs, rt)?;
-        next
-    } else {
-        rt.update(|v| v.source = snapshot.current.clone());
-        Some(snapshot)
-    };
-    previews.send_replace(preview);
-    Ok(())
-}
-
-fn enqueue(snapshot: SourceSnapshot, jobs: &mpsc::Sender<Job>, rt: &Runtime) -> anyhow::Result<()> {
-    let id = rt.add_source(&snapshot.current);
-    if let Err(e) = jobs.try_send(Job { id, snapshot }) {
-        rt.complete(
-            id,
-            Err("Очередь перевода переполнена. Исходный текст сохранён.".into()),
-        );
-        return Err(anyhow!("Очередь перевода недоступна: {e}"));
-    }
-    if id >= 10000 {
-        return Err(anyhow!(
-            "Очередь: достигнут лимит 10 000 фраз. Начните новую сессию."
-        ));
-    }
-    Ok(())
-}
-
-async fn run_session(
-    key: &str,
-    audio_rx: &mut mpsc::Receiver<Vec<u8>>,
-    jobs: &mpsc::Sender<Job>,
-    previews: &watch::Sender<Option<SourceSnapshot>>,
-    rt: &Runtime,
-    stop: &mut watch::Receiver<bool>,
-) -> anyhow::Result<()> {
-    let mut request = stream_url(&rt.cfg).into_client_request()?;
-    request.headers_mut().insert(
-        "Authorization",
-        format!("Token {key}")
-            .parse()
-            .context("Некорректный формат ключа Deepgram")?,
-    );
-    let (mut socket, _) = tokio::select! {
-        result = tokio::time::timeout(Duration::from_secs(15), connect_async(request)) =>
-            result.context("Таймаут подключения Deepgram")?.context("Не удалось подключиться к Deepgram")?,
-        _ = stop.changed() => return Ok(()),
-    };
-    rt.status("listening", None);
-    let mut reconciler = TranscriptReconciler::new();
-    let mut last_send = tokio::time::Instant::now();
-    let mut tick = tokio::time::interval(Duration::from_millis(100));
-    let mut stopping = false;
-    let mut shutdown_deadline = tokio::time::Instant::now() + Duration::from_secs(86400);
-    let outcome = loop {
-        tokio::select! {
-            _ = stop.changed(), if !stopping => {
-                stopping = true;
-                shutdown_deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-                // CloseStream asks Deepgram to return remaining final results.
-                if let Err(e) = send(&mut socket, Message::Text(r#"{"type":"CloseStream"}"#.into())).await { break Err(e); }
-            }
-            bytes = audio_rx.recv(), if !stopping => {
-                let Some(bytes) = bytes else { break Ok(()); };
-                if !rt.paused.load(Ordering::Relaxed) {
-                    if let Err(e) = send(&mut socket, Message::Binary(bytes.into())).await { break Err(e); }
-                    last_send = tokio::time::Instant::now();
-                }
-            }
-            result = socket.next() => {
-                match result {
-                    Some(Ok(Message::Text(text))) => {
-                        let response = match serde_json::from_str::<Response>(&text) {
-                            Ok(r) => r, Err(_) => break Err(anyhow!("Некорректный ответ Deepgram")),
-                        };
-                        let snapshot = match response {
-                            Response::Results { is_final, speech_final, from_finalize, channel } => {
-                                let text = channel.alternatives.first().map(|a| a.transcript.as_str()).unwrap_or("");
-                                reconciler.update(text, is_final, speech_final || (is_final && from_finalize))
-                            },
-                            Response::UtteranceEnd => None,
-                            Response::Error { description } => break Err(anyhow!("Deepgram: {description}")),
-                            Response::Other => None,
-                        };
-                        if let Some(snapshot) = snapshot {
-                            if let Err(e) = publish(snapshot, &reconciler, jobs, previews, rt) { break Err(e); }
-                        }
-                    },
-                    Some(Ok(Message::Close(_))) | None => break if stopping { Ok(()) } else { Err(anyhow!("Deepgram закрыл соединение")) },
-                    Some(Err(e)) => break Err(anyhow!(e)),
-                    Some(Ok(_)) => {},
-                }
-            }
-            _ = tick.tick() => {
-                if stopping && tokio::time::Instant::now() >= shutdown_deadline { break Ok(()); }
-                if !stopping && last_send.elapsed() >= Duration::from_secs(3) {
-                    if let Err(e) = send(&mut socket, Message::Text(r#"{"type":"KeepAlive"}"#.into())).await { break Err(e); }
-                    last_send = tokio::time::Instant::now();
-                }
-                if let Some(snapshot) = reconciler.flush_due() {
-                    if let Err(e) = publish(snapshot, &reconciler, jobs, previews, rt) { break Err(e); }
-                }
-            }
-        }
-    };
-    // This task owns the socket: cancelling it drops the actual connection, with
-    // no detached SDK workers or keep-alive tasks surviving session shutdown.
-    let _ = tokio::time::timeout(Duration::from_millis(500), socket.close(None)).await;
-    let remaining = reconciler
-        .flush()
-        .map(|snapshot| enqueue(snapshot, jobs, rt));
-    previews.send_replace(None);
-    if let Some(interim) = reconciler.take_interim() {
-        let id = rt.add_source(&interim);
-        rt.complete(
-            id,
-            Err("Распознавание прервано: это предварительный текст, требующий проверки.".into()),
-        );
-    }
-    remaining.transpose()?;
-    outcome
-}
-
-async fn send(
-    socket: &mut tokio_tungstenite::WebSocketStream<
-        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-    >,
-    message: Message,
-) -> anyhow::Result<()> {
-    tokio::time::timeout(Duration::from_secs(2), socket.send(message))
-        .await
-        .context("Таймаут отправки звука")??;
-    Ok(())
+pub fn probe_response(text: &str) -> anyhow::Result<bool> {
+    Ok(
+        match serde_json::from_str::<Response>(text).context("Некорректный ответ Deepgram")?
+        {
+            Response::Results { .. } | Response::Metadata => true,
+            Response::Error => bail!("Deepgram сообщил об ошибке распознавания"),
+            _ => false,
+        },
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use std::time::Duration;
+    use tokio_tungstenite::{
+        connect_async,
+        tungstenite::{client::IntoClientRequest, Message},
+    };
+
+    fn test_url(cfg: &crate::config::Config) -> String {
+        stream_url(
+            &crate::providers::Profile::deepgram().endpoint,
+            &cfg.deepgram_model,
+            &cfg.source_language,
+        )
+        .unwrap()
+    }
+
+    fn finalize_due(elapsed: Duration, has_interim: bool, stopping: bool) -> bool {
+        !stopping && has_interim && elapsed >= Duration::from_millis(2400)
+    }
+
     #[test]
     fn finalization_is_bounded_but_never_requested_for_silence_or_shutdown() {
         assert!(!finalize_due(Duration::from_millis(2399), true, false));
@@ -278,11 +113,23 @@ mod tests {
     }
     #[test]
     fn websocket_url_matches_pcm_and_contains_no_credentials() {
-        let url = stream_url(&crate::config::Config::default());
+        let url = test_url(&crate::config::Config::default());
         assert!(url.contains("encoding=linear16"));
         assert!(url.contains("sample_rate=16000"));
         assert!(url.contains("utterance_end_ms=1000"));
         assert!(!url.contains("Token"));
+    }
+
+    #[test]
+    fn custom_endpoint_model_and_language_are_sent_without_exposing_provider_errors() {
+        let url = stream_url("ws://127.0.0.1:8181/listen", "custom&one", "de").unwrap();
+        assert!(url.starts_with("ws://127.0.0.1:8181/listen?model=custom%26one&language=de&"));
+        let private = r#"{"type":"Error","description":"private transcript"}"#;
+        let mut reconciler = TranscriptReconciler::new();
+        let error = decode(private, &mut reconciler).unwrap_err();
+        assert!(!format!("{error:#}").contains("private"));
+        assert!(!probe_response(r#"{"type":"Unknown"}"#).unwrap());
+        assert!(probe_response(r#"{"type":"Metadata"}"#).unwrap());
     }
     #[test]
     fn handles_endpoint_and_metadata_frames() {
@@ -296,7 +143,7 @@ mod tests {
         ));
         assert!(matches!(
             serde_json::from_str::<Response>(r#"{"type":"Metadata"}"#).unwrap(),
-            Response::Other
+            Response::Metadata
         ));
         assert!(matches!(
             serde_json::from_str::<Response>(r#"{"type":"UtteranceEnd"}"#).unwrap(),
@@ -313,25 +160,12 @@ mod tests {
             ..crate::config::load().unwrap()
         };
         let key = crate::secure::get_deepgram_key().expect("Deepgram key required");
-        let mut request = stream_url(&cfg).into_client_request().unwrap();
+        let mut request = test_url(&cfg).into_client_request().unwrap();
         request
             .headers_mut()
             .insert("Authorization", format!("Token {key}").parse().unwrap());
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts");
-        let bytes = std::fs::read(root.join("coherent-speech.wav"))
-            .expect("Generate 16kHz mono PCM coherent-speech.wav first");
-        assert_eq!(&bytes[..4], b"RIFF");
-        let mut offset = 12;
-        let mut pcm = vec![];
-        while offset + 8 <= bytes.len() {
-            let n = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap()) as usize;
-            if &bytes[offset..offset + 4] == b"data" {
-                pcm = bytes[offset + 8..offset + 8 + n].to_vec();
-                break;
-            }
-            offset += 8 + n + (n % 2);
-        }
-        assert!(!pcm.is_empty());
+        let mut pcm = crate::recognition::synthetic_speech("coherent-speech.wav");
         pcm.extend(vec![0; 64000]);
         let (mut ws, _) = connect_async(request).await.unwrap();
         let mut reconciler = TranscriptReconciler::new();
@@ -433,26 +267,11 @@ mod tests {
             source_language: "en".into(),
             ..Default::default()
         };
-        let mut request = stream_url(&cfg).into_client_request().unwrap();
+        let mut request = test_url(&cfg).into_client_request().unwrap();
         request
             .headers_mut()
             .insert("Authorization", format!("Token {key}").parse().unwrap());
-        let bytes = std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts/smoke-speech.wav"),
-        )
-        .expect("Generate artifacts/smoke-speech.wav using scripts/generate-smoke-audio.ps1");
-        assert_eq!(&bytes[..4], b"RIFF");
-        let mut offset = 12;
-        let mut pcm = vec![];
-        while offset + 8 <= bytes.len() {
-            let n = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap()) as usize;
-            if &bytes[offset..offset + 4] == b"data" {
-                pcm = bytes[offset + 8..offset + 8 + n].to_vec();
-                break;
-            }
-            offset += 8 + n + (n % 2);
-        }
-        assert!(!pcm.is_empty());
+        let mut pcm = crate::recognition::synthetic_speech("smoke-speech.wav");
         let second = pcm.clone();
         pcm.extend(vec![0; 16000]);
         pcm.extend(second);

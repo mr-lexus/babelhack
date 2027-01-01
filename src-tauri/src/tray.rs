@@ -12,6 +12,7 @@ use tauri::{
 
 pub static AVAILABLE: AtomicBool = AtomicBool::new(false);
 struct TrayState {
+    fixed: Vec<(&'static str, MenuItem<tauri::Wry>)>,
     play: MenuItem<tauri::Wry>,
     stop: MenuItem<tauri::Wry>,
     status: MenuItem<tauri::Wry>,
@@ -30,20 +31,63 @@ pub enum Action {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "tray_show", "Показать окно", true, None::<&str>)?;
-    let hide = MenuItem::with_id(app, "tray_hide", "Свернуть в трей", true, None::<&str>)?;
-    let overlay = MenuItem::with_id(
+    let labels = app.state::<AppState>().labels();
+    let show = MenuItem::with_id(
         app,
-        "tray_overlay",
-        "Показать / скрыть субтитры",
+        "tray_show",
+        labels.text("Показать окно"),
         true,
         None::<&str>,
     )?;
-    let play = MenuItem::with_id(app, "tray_play", "Начать перевод", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "tray_stop", "Завершить сессию", false, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "tray_settings", "Настройки", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray_quit", "Выйти из приложения", true, None::<&str>)?;
-    let status = MenuItem::with_id(app, "tray_status", "Готов к работе", false, None::<&str>)?;
+    let hide = MenuItem::with_id(
+        app,
+        "tray_hide",
+        labels.text("Свернуть в трей"),
+        true,
+        None::<&str>,
+    )?;
+    let overlay = MenuItem::with_id(
+        app,
+        "tray_overlay",
+        labels.text("Показать / скрыть субтитры"),
+        true,
+        None::<&str>,
+    )?;
+    let play = MenuItem::with_id(
+        app,
+        "tray_play",
+        labels.text("Начать перевод"),
+        true,
+        None::<&str>,
+    )?;
+    let stop = MenuItem::with_id(
+        app,
+        "tray_stop",
+        labels.text("Завершить сессию"),
+        false,
+        None::<&str>,
+    )?;
+    let settings = MenuItem::with_id(
+        app,
+        "tray_settings",
+        labels.text("Настройки"),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(
+        app,
+        "tray_quit",
+        labels.text("Выйти из приложения"),
+        true,
+        None::<&str>,
+    )?;
+    let status = MenuItem::with_id(
+        app,
+        "tray_status",
+        labels.text("Готов к работе"),
+        false,
+        None::<&str>,
+    )?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
@@ -95,6 +139,14 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     builder.build(app)?;
     app.manage(TrayState {
+        fixed: vec![
+            ("Показать окно", show),
+            ("Свернуть в трей", hide),
+            ("Показать / скрыть субтитры", overlay),
+            ("Настройки", settings),
+            ("Выйти из приложения", quit),
+            ("Завершить сессию", stop.clone()),
+        ],
         play,
         stop,
         status,
@@ -103,6 +155,21 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     AVAILABLE.store(true, Ordering::SeqCst);
     refresh(app, &View::default());
     Ok(())
+}
+
+// Relabel the existing menu without interrupting an active session.
+pub fn relabel(app: &AppHandle, labels: &crate::i18n::Labels) {
+    let Some(tray) = app.try_state::<TrayState>() else {
+        return;
+    };
+    for (source, item) in &tray.fixed {
+        let _ = item.set_text(labels.text(source));
+    }
+    let menu = *tray.last.lock().unwrap();
+    if let Some(menu) = menu {
+        let _ = tray.play.set_text(labels.text(menu.play));
+        let _ = tray.status.set_text(labels.text(menu.status));
+    }
 }
 
 // Called on session changes. Only menu state transitions touch native widgets;
@@ -123,10 +190,11 @@ pub fn refresh(app: &AppHandle, view: &View) {
     let handle = app.clone();
     if let Err(e) = app.run_on_main_thread(move || {
         let tray = handle.state::<TrayState>();
-        let _ = tray.play.set_text(menu.play);
+        let labels = handle.state::<AppState>().labels();
+        let _ = tray.play.set_text(labels.text(menu.play));
         let _ = tray.play.set_enabled(menu.can_play);
         let _ = tray.stop.set_enabled(menu.can_stop);
-        let _ = tray.status.set_text(menu.status);
+        let _ = tray.status.set_text(labels.text(menu.status));
     }) {
         log::warn!("Failed to update the tray menu: {e}");
     }

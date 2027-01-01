@@ -2,6 +2,10 @@
 
 [← Documentatie](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Er zijn nu aparte profielen voor spraakherkenning en vertaling. Je kunt eigen sleutels, gateways en lokale modellen voor Whisper en llama.cpp gebruiken. Je kunt de interfacetaal uit 14 talen kiezen en los van de gesproken taal en de doeltaal opslaan.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Betere afhandeling van verbindingsproblemen, zoeken in het archief en een nieuw pictogram. Bestaande profielen blijven behouden.

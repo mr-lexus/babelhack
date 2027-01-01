@@ -2,6 +2,10 @@
 
 [← Documentación](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Ahora hay perfiles separados para reconocimiento y traducción. Puedes usar tus propias claves y pasarelas, así como modelos locales para Whisper y llama.cpp. El idioma de la interfaz se elige entre 14 opciones y se guarda por separado de los idiomas de voz y traducción.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Mejor gestión de las desconexiones, búsqueda en el archivo e icono nuevo. Se conservan los perfiles existentes.

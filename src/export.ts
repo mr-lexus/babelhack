@@ -1,11 +1,16 @@
 import { command, desktop } from "./api";
+import { translator, type Translator } from "./i18n";
 import { duration } from "./hooks";
 import type { SessionRecord } from "./types";
 
-export function formatRecord(record: SessionRecord, format: string): string {
+export function formatRecord(
+  record: SessionRecord,
+  format: string,
+  t = translator(),
+): string {
   if (format === "json") return JSON.stringify(record, null, 2);
   if (format !== "txt" && format !== "md")
-    throw new Error("Неизвестный формат экспорта");
+    throw new Error(t("Неизвестный формат экспорта"));
   return (
     record.title +
     "\n" +
@@ -21,15 +26,19 @@ export function formatRecord(record: SessionRecord, format: string): string {
           "]\n" +
           e.source +
           "\n" +
-          (e.translation || e.error || "Перевод не завершён"),
+          (e.translation || t.message(e.error) || t("Перевод не завершён")),
       )
       .join("\n\n")
   );
 }
-export async function exportRecord(record: SessionRecord, format: string) {
+export async function exportRecord(
+  record: SessionRecord,
+  format: string,
+  t: Translator,
+) {
   if (desktop)
     return command<string | null>("export_session", { id: record.id, format });
-  const blob = new Blob([formatRecord(record, format)], {
+  const blob = new Blob([formatRecord(record, format, t)], {
     type:
       format === "json"
         ? "application/json;charset=utf-8"

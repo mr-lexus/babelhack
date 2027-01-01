@@ -8,19 +8,21 @@ Include versiunea, pașii de reproducere și impactul posibil. Dacă formularul 
 
 ## Ce aude Babel Hack?
 
-Tot sunetul de la ieșirea aleasă, inclusiv notificările. Nu se poate izola o singură aplicație. Microfonul nu este folosit. Deepgram primește sunetul prin WebSocket și trimite textul pe măsură ce persoana vorbește. OpenAI traduce frazele ținând cont de replicile anterioare și de glosarul tău.
+Tot sunetul de la ieșirea aleasă, inclusiv notificările. Nu se poate izola o singură aplicație. Microfonul nu este folosit.
+
+Motorul de recunoaștere primește sunetul. În modul hibrid cu recunoaștere locală, traducătorul din cloud primește textul, contextul și glosarul. Verifică ambele destinații. Cheia este asociată profilului, adresei, protocolului și metodei de autentificare. Și un server local poate transmite date mai departe.
 
 ## Unde sunt stocate datele mele?
 
 Aplicația nu salvează sunetul. Istoricul este stocat local, fără criptare. Poți dezactiva salvarea. Cheile sunt în Credential Manager, Keychain sau Secret Service. Istoricul este activat implicit.
 
-Demonstrația EN → RU nu apelează API-urile și nu salvează istoricul. În direct, prelucrarea depinde de conturile tale la furnizori. Debifează **Сохранять историю на компьютере** înainte de pornire pentru a dezactiva istoricul. Apasă **Сохранить настройки** pentru a salva. Ștergerea sesiunii păstrează fișierele exportate.
+Demonstrația EN → RU nu apelează API-urile și nu salvează istoricul. În direct, prelucrarea depinde de conturile tale la furnizori. Debifează **Salvează istoricul pe computer** înainte de pornire pentru a dezactiva istoricul. Apasă **Salvează setările** pentru a salva. Ștergerea sesiunii păstrează fișierele exportate.
 
 ## Profil și actualizări
 
 Închide aplicația din zona de notificare înainte de actualizare. Nu porni două versiuni cu același profil. Căile și spațiul de nume al cheilor din Interview Translator se păstrează. Setează o cale absolută în `BABELHACK_DATA_DIR` sau în variabila veche `INTERVIEW_TRANSLATOR_DATA_DIR` pentru a schimba dosarul. Depozitul de chei rămâne același.
 
-| Sistem de operare | `config.json` · `sessions/` · `app.log` |
+| Sistem de operare | `config.json` · `sessions/` · `app.log` · `models/` |
 | --- | --- |
 | Windows | `%APPDATA%\interview-translator` |
 | macOS | `~/Library/Application Support/interview-translator` |

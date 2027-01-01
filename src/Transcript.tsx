@@ -1,3 +1,4 @@
+import { useT } from "./i18n";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import { duration } from "./hooks";
 import { Icon } from "./Icon";
@@ -13,6 +14,7 @@ export default memo(function Transcript({
   config: Config | null;
   autoScroll: boolean;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const feed = useRef<HTMLDivElement>(null);
   const search = query.trim().toLocaleLowerCase();
@@ -36,8 +38,8 @@ export default memo(function Transcript({
       <div className="search transcript-search">
         <Icon name="search" size={16} />
         <input
-          aria-label="Поиск по разговору"
-          placeholder="Поиск по оригиналу и переводу…"
+          aria-label={t("Поиск по разговору")}
+          placeholder={t("Поиск по оригиналу и переводу…")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -56,7 +58,7 @@ export default memo(function Transcript({
       >
         {matches.length === 0 && (
           <div className="no-results">
-            Ничего не найдено. Попробуйте другое слово.
+            {t("Ничего не найдено. Попробуйте другое слово.")}
           </div>
         )}
         {matches.map((e) => (
@@ -69,7 +71,7 @@ export default memo(function Transcript({
                   "entry-translation " + (e.error ? "entry-error" : "")
                 }
               >
-                {e.translation || e.error || "Перевожу…"}
+                {e.translation || t.message(e.error) || t("Перевожу…")}
               </p>
             </div>
           </article>

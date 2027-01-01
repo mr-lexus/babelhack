@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 Așteaptă verificarea interfeței și cele cinci compilări native. Pe macOS, `codesign` verifică integritatea, iar `lipo` arhitectura. Semnătura este ad hoc, fără notarizare Apple. Pachetele Windows nu au semnătură Authenticode. Păstrează cheile de semnare în afara Git.
 
-Scripturile colectează pachetele, verifică versiunile, numele și dimensiunile, apoi generează `SHA256SUMS.txt`. Schița trebuie să conțină exact 12 pachete și fișierul cu sume de control.
+Scripturile colectează pachetele, verifică versiunile, numele și dimensiunile, apoi generează `SHA256SUMS.txt`. Schița trebuie să conțină exact 17 pachete și fișierul cu sume de control.
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 Verifică notele, commitul testat și rezultatele integrării continue. Încearcă instalarea și demonstrația pe dispozitivele disponibile. Pentru publicare, înlocuiește `<version>` cu numărul versiunii.
 

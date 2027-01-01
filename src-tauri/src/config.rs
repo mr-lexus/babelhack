@@ -1,3 +1,4 @@
+use crate::providers::Profile;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Mutex;
@@ -12,11 +13,18 @@ pub const LANGUAGES: &[&str] = &[
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub schema_version: u32,
+    pub ui_language: String,
+    pub profiles: Vec<Profile>,
+    pub speech_profile_id: String,
+    pub translation_profile_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deepgram_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub openai_key: Option<String>,
+    #[serde(skip_serializing)]
     pub openai_model: String,
+    #[serde(skip_serializing)]
     pub deepgram_model: String,
     pub source_language: String,
     pub target_language: String,
@@ -50,6 +58,11 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            schema_version: 1,
+            ui_language: "ru".into(),
+            profiles: vec![Profile::deepgram(), Profile::openai()],
+            speech_profile_id: "deepgram".into(),
+            translation_profile_id: "openai".into(),
             deepgram_key: None,
             openai_key: None,
             openai_model: OPENAI_MODEL_DEFAULT.into(),
@@ -86,17 +99,54 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn profile(&self, id: &str) -> Option<&Profile> {
+        self.profiles.iter().find(|p| p.id == id)
+    }
+
+    pub fn selected(&self) -> Result<(&Profile, &Profile), String> {
+        let speech = self
+            .profile(&self.speech_profile_id)
+            .filter(|p| !p.translates())
+            .ok_or("Выберите подключение для распознавания речи")?;
+        let translation = self
+            .profile(&self.translation_profile_id)
+            .filter(|p| p.translates())
+            .ok_or("Выберите подключение для перевода")?;
+        Ok((speech, translation))
+    }
+
     pub fn validate(&self) -> Result<(), String> {
-        if !LANGUAGES.contains(&self.source_language.as_str())
+        let mut ids = std::collections::HashSet::new();
+        if self.schema_version != 1 || self.profiles.len() > 128 {
+            return Err("Проверьте версию настроек и число подключений".into());
+        }
+        for profile in &self.profiles {
+            profile.validate()?;
+            if !ids.insert(&profile.id) {
+                return Err("Повторяется идентификатор подключения".into());
+            }
+        }
+        for (id, translates) in [
+            (&self.speech_profile_id, false),
+            (&self.translation_profile_id, true),
+        ] {
+            if !id.is_empty()
+                && !self
+                    .profile(id)
+                    .is_some_and(|p| p.translates() == translates)
+            {
+                return Err("Проверьте выбранное подключение".into());
+            }
+        }
+        self.validate_common()
+    }
+
+    pub fn validate_common(&self) -> Result<(), String> {
+        if !LANGUAGES.contains(&self.ui_language.as_str())
+            || !LANGUAGES.contains(&self.source_language.as_str())
             || !LANGUAGES.contains(&self.target_language.as_str())
         {
             return Err("Неподдерживаемый язык".into());
-        }
-        if self.openai_model.trim().is_empty() || self.openai_model.len() > 120 {
-            return Err("Укажите корректную модель OpenAI".into());
-        }
-        if !["nova-2", "nova-3"].contains(&self.deepgram_model.as_str()) {
-            return Err("Неподдерживаемая модель Deepgram".into());
         }
         if self.glossary.chars().count() > 4000 {
             return Err("Словарь: не более 4000 символов".into());
@@ -153,7 +203,18 @@ pub fn config_path() -> std::path::PathBuf {
 fn decode_config(data: &[u8]) -> Result<Config, serde_json::Error> {
     let value: serde_json::Value = serde_json::from_slice(data)?;
     let legacy_size = value.get("overlay_history_line_height").is_none();
+    let legacy_profiles = value.get("profiles").is_none();
     let mut cfg: Config = serde_json::from_value(value)?;
+    if cfg.schema_version != 1 {
+        return Err(serde::de::Error::custom("Unsupported settings version"));
+    }
+    if !LANGUAGES.contains(&cfg.ui_language.as_str()) {
+        cfg.ui_language = "ru".into();
+    }
+    if legacy_profiles {
+        cfg.profiles[0].model.clone_from(&cfg.deepgram_model);
+        cfg.profiles[1].model.clone_from(&cfg.openai_model);
+    }
     // Migrate the old stock size once; preserve user-selected sizes.
     if legacy_size && cfg.overlay_font_size == 20.0 {
         cfg.overlay_font_size = 16.0;
@@ -214,6 +275,48 @@ pub fn save(cfg: &Config) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interface_language_round_trips_independently_of_the_translation_pair() {
+        for language in LANGUAGES {
+            let cfg = Config {
+                ui_language: language.to_string(),
+                source_language: "ja".into(),
+                target_language: "fr".into(),
+                ..Config::default()
+            };
+            cfg.validate().unwrap();
+            let restored = decode_config(&serde_json::to_vec(&cfg).unwrap()).unwrap();
+            assert_eq!(restored.ui_language, *language);
+            assert_eq!(restored.source_language, "ja");
+            assert_eq!(restored.target_language, "fr");
+        }
+        assert_eq!(decode_config(b"{}").unwrap().ui_language, "ru");
+        assert_eq!(
+            decode_config(br#"{"ui_language":"unknown"}"#)
+                .unwrap()
+                .ui_language,
+            "ru"
+        );
+        assert!(Config {
+            ui_language: "unknown".into(),
+            ..Config::default()
+        }
+        .validate()
+        .is_err());
+    }
+    #[test]
+    fn migrate_models_but_respect_an_empty_profile_list() {
+        let cfg =
+            decode_config(br#"{"deepgram_model":"nova-2","openai_model":"my-model"}"#).unwrap();
+        assert_eq!(cfg.selected().unwrap().0.model, "nova-2");
+        assert_eq!(cfg.selected().unwrap().1.model, "my-model");
+        let cfg =
+            decode_config(br#"{"profiles":[],"speech_profile_id":"","translation_profile_id":""}"#)
+                .unwrap();
+        cfg.validate().unwrap();
+        assert!(cfg.selected().is_err());
+        assert!(decode_config(br#"{"schema_version":2}"#).is_err());
+    }
     #[test]
     fn old_config_gets_new_defaults() {
         let c: Config = serde_json::from_str(r#"{"overlay_lines":5}"#).unwrap();

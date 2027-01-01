@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 Wait for the frontend and all five native builds. On macOS, `codesign` checks integrity and `lipo` checks architecture. Signing is ad hoc without notarization. Windows builds lack Authenticode. Keep signing credentials out of Git.
 
-The scripts collect the packages, check versions, names and sizes, then generate `SHA256SUMS.txt`. Expect exactly 12 packages and the checksum file.
+The scripts collect the packages, check versions, names and sizes, then generate `SHA256SUMS.txt`. Expect exactly 17 packages and the checksum file.
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 Review the notes, tested commit and CI results. Try installation and demo playback on available hardware. Publish with the actual version in place of `<version>`.
 

@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 画面のテストと 5 種類のネイティブビルドが完了するまで待ちます。macOS では `codesign` で整合性を、`lipo` でアーキテクチャを確認します。署名はアドホック方式で Apple の公証はありません。Windows 版には Authenticode 署名がありません。署名用の鍵は Git に登録しないでください。
 
-スクリプトがパッケージを集め、バージョン、ファイル名、サイズを検証し、`SHA256SUMS.txt` を生成します。下書きにパッケージが 12 個とチェックサムファイルがあることを確認します。
+スクリプトがパッケージを集め、バージョン、ファイル名、サイズを検証し、`SHA256SUMS.txt` を生成します。下書きにパッケージが 17 個とチェックサムファイルがあることを確認します。
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 リリースノート、テスト済みのコミット、CI の結果を照合します。手元の端末でインストールとデモを試します。公開時は `<version>` を実際のバージョン番号に置き換えます。
 

@@ -2,11 +2,11 @@
 
 [← Dokumentacja](README.md)
 
-Ukrycie okna zachowuje sesję, napisy i niezapisane ustawienia. W Windows kliknięcie ikony lewym przyciskiem przywraca okno, a prawym otwiera menu. W macOS i Linuksie kliknij ikonę i wybierz **Показать окно** (pokaż okno). Menu steruje tłumaczeniem, napisami i ustawieniami. Przechwytywanie rozpoczyna się tylko na żądanie.
+Ukrycie okna zachowuje sesję, napisy i niezapisane ustawienia. W Windows kliknięcie ikony lewym przyciskiem przywraca okno, a prawym otwiera menu. W macOS i Linuksie kliknij ikonę i wybierz **Pokaż okno**. Menu steruje tłumaczeniem, napisami i ustawieniami. Przechwytywanie rozpoczyna się tylko na żądanie.
 
 `close_to_tray` jest domyślnie włączone w Windows i macOS, a wyłączone w Linuksie. Linux może wymagać rozszerzenia AppIndicator. Opcja `minimize_to_tray` jest niezależna i domyślnie wyłączona. Jeśli nie uda się utworzyć ikony, zamykanie i minimalizacja działają standardowo. W macOS znika też ikona w Docku.
 
-Po demonstracji wybierz **Завершить сессию** (zakończ sesję). **Выйти из приложения** (zamknij aplikację) i systemowe polecenie wyjścia zatrzymują przechwytywanie, czekają na zadania i zapisują historię, jeśli ta opcja jest aktywna. Powtarzanie polecenia uruchamia tylko jedną procedurę zamykania.
+Po demonstracji wybierz **Zakończ sesję**. **Zakończ aplikację** i systemowe polecenie wyjścia zatrzymują przechwytywanie, czekają na zadania i zapisują historię, jeśli ta opcja jest aktywna. Powtarzanie polecenia uruchamia tylko jedną procedurę zamykania.
 
 ## Weryfikacja
 

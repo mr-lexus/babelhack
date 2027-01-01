@@ -483,6 +483,22 @@ main {
   padding: 20px;
   gap: 25px;
 }
+.session-route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px 15px;
+  color: #a4afc5;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.session-route svg,
+.connection h3 svg {
+  color: var(--accent);
+}
+.route-text {
+  overflow-wrap: anywhere;
+}
 .session-name {
   font-size: 10px;
   letter-spacing: 1.1px;
@@ -1094,6 +1110,24 @@ main {
   color: #8b95aa;
   margin-top: 4px;
 }
+.interface-language {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.interface-language .settings-section-heading {
+  flex: 1 1 280px;
+  margin-bottom: 0;
+}
+.interface-language .setting-icon {
+  flex-shrink: 0;
+}
+.interface-language select {
+  flex: 1 1 160px;
+  width: auto;
+  font-size: 13px;
+}
 .field-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1133,7 +1167,128 @@ main {
   color: #8bd1b1;
 }
 .key-missing {
-  color: #a28bad;
+  color: #c0abc8;
+}
+.connection {
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+  margin: 0;
+  padding: 15px 0 0;
+  font-size: 12px;
+}
+.connection + .connection {
+  margin-top: 20px;
+}
+.connection-heading,
+.connection h3,
+.connection-row,
+.credential-title,
+.profile-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.connection-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.connection h3 {
+  font-weight: 600;
+  font-size: 13px;
+}
+.add-profile {
+  width: 110px;
+  padding: 5px 3px;
+  color: #beaaff;
+  background-color: var(--panel);
+  border-color: transparent;
+}
+.add-profile:hover {
+  border-color: #494359;
+}
+.connection-row {
+  gap: 10px;
+}
+.connection-row > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.connection-row .button {
+  min-width: 121px;
+}
+.connection p {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.connection-summary {
+  color: #9daac0;
+}
+.connection-warning,
+.profile-remove {
+  color: #f2abb6;
+}
+.credential-title {
+  margin: 14px 0 8px;
+  color: #bbc3d5;
+  flex-wrap: wrap;
+}
+.credential-title span {
+  font-size: 11px;
+}
+.credential-title button {
+  margin-left: auto;
+}
+.profile-fields {
+  margin: 14px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  background: #161922;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+}
+.profile-fields .field-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 14px;
+}
+.profile-fields p {
+  margin: 0;
+}
+.profile-confirm {
+  flex-wrap: wrap;
+}
+.profile-confirm p {
+  flex-basis: 100%;
+}
+.profile-remove {
+  justify-self: start;
+}
+.model-picker {
+  min-width: 0;
+}
+.model-picker p {
+  margin-top: 9px;
+}
+.model-source {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.model-actions,
+.download-progress {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 12px;
+}
+.download-progress progress {
+  accent-color: var(--accent);
+  width: 100%;
 }
 .inline-note {
   display: flex;
@@ -1286,6 +1441,7 @@ main {
 }
 .toast {
   position: fixed;
+  pointer-events: none;
   bottom: 28px;
   left: calc(50% + 109px);
   transform: translateX(-50%);

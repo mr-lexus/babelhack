@@ -21,7 +21,7 @@ Demo odtwarza lokalne nagranie po angielsku bez przechwytywania dźwięku i korz
 
 ## Testy i publikacja
 
-Lokalne testy używają zainstalowanej przeglądarki Chrome i WebKit z Playwright. Porównują języki z `LANGUAGES` w `src/types.ts` i sprawdzają odtwarzanie, 12 plików do pobrania, fokus klawiatury, metadane oraz strony bez JavaScript. Zakres szerokości wynosi 320–1440 px. Axe działa przy 390 i 1440 px.
+Lokalne testy używają zainstalowanej przeglądarki Chrome i WebKit z Playwright. Porównują języki z `LANGUAGES` w `src/types.ts` i sprawdzają odtwarzanie, 17 plików do pobrania, fokus klawiatury, metadane oraz strony bez JavaScript. Zakres szerokości wynosi 320–1440 px. Axe działa przy 390 i 1440 px.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ Po [wydaniu aplikacji](RELEASING.md) sprawdź pakiety, `SHA256SUMS.txt`, wymagan
 ## Zasoby witryny
 
 Aby utworzyć podgląd 1200 × 630 pikseli, edytuj `website-tests/social-card.html` i uruchom `node website-tests/render-social-card.mjs`. Po zmianie nazwy `social-card-v3.png` zaktualizuj szablon i testy.
+
+Nagrywaj tylko okno aplikacji z profilem demonstracyjnym. Wyświetlaj napisy na neutralnym tle. Upewnij się, że na zrzutach ekranu i filmach nie widać pulpitu, innych programów ani danych osobowych.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — 14-sekundowe nagranie utworzone w Sound. Czasy rozpoczęcia wypowiedzi znajdują się w `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Zrzuty ekranu z dema w Windows. Do okna napisów użyj `?overlay=1`.

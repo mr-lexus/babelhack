@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 Дочекайтеся перевірки інтерфейсу й п’яти нативних збірок. У macOS `codesign` перевіряє цілісність, а `lipo` — архітектуру. Підпис ad hoc без нотаризації Apple. У Windows немає підпису Authenticode. Не додавайте ключі підпису до Git.
 
-Скрипти збирають пакунки, перевіряють версії, назви й розміри, а потім створюють `SHA256SUMS.txt`. У чернетці має бути рівно 12 пакунків і файл контрольних сум.
+Скрипти збирають пакунки, перевіряють версії, назви й розміри, а потім створюють `SHA256SUMS.txt`. У чернетці має бути рівно 17 пакунків і файл контрольних сум.
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 Звірте опис, перевірений коміт і результати CI. На доступних пристроях перевірте встановлення й демо. Для публікації замініть `<version>` на номер версії.
 

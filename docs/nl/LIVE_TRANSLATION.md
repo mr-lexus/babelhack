@@ -2,15 +2,17 @@
 
 [← Documentatie](README.md)
 
-`is_final` bevestigt een spraakfragment. `speech_final` en `UtteranceEnd` sluiten op zichzelf geen zin af. Een nieuwe zelfstandige zin of 650 ms zonder tekst bevestigt een vermoedelijk zinseinde. Anders is de wachttijd 1.800 ms. Een openstaand tussenresultaat blokkeert de timer. Afkortingen en lange pauzes kunnen de heuristiek misleiden.
+De verwerking begint na ongeveer 480 ms stilte of 10 s onafgebroken spraak. SSE levert de tekst in delen en JSON in één antwoord. Duurt de verwerking van de test van twee seconden langer dan twee seconden, probeer dan een kleiner model.
+
+**Deepgram** · `is_final` bevestigt een spraakfragment. `speech_final` en `UtteranceEnd` sluiten op zichzelf geen zin af. Een nieuwe zelfstandige zin of 650 ms zonder tekst bevestigt een vermoedelijk zinseinde. Anders is de wachttijd 1.800 ms. Een openstaand tussenresultaat blokkeert de timer. Afkortingen en lange pauzes kunnen de heuristiek misleiden.
 
 Vanaf 72 woorden of 600 tekens eindigt de passage bij de grens van een bevestigd pakket. Bij een verbroken verbinding gaat het bevestigde deel naar de vertaler en krijgt het onzekere vervolg een aparte waarschuwing.
 
-Concepten starten bij 3 woorden of 16 tekens, met minimaal 750 ms ertussen. OpenAI ontvangt de passage, de vorige context, de woordenlijst en het bijbehorende concept. Een correctie annuleert een achterhaalde aanvraag. Een overeenkomend concept kan als definitieve vertaling dienen. Hele woorden verschijnen ongeveer elke 80 ms, behalve de laatste twee woorden of vier CJK-tekens. Een herschreven begin verschijnt pas als het antwoord compleet is.
+**SSE** · Concepten starten bij 3 woorden of 16 tekens, met minimaal 750 ms ertussen. De vertaaldienst ontvangt de passage, de vorige context, de woordenlijst en het bijbehorende concept. Een correctie annuleert een achterhaalde aanvraag. Een overeenkomend concept kan als definitieve vertaling dienen. Hele woorden verschijnen ongeveer elke 80 ms, behalve de laatste twee woorden of vier CJK-tekens. Een herschreven begin verschijnt pas als het antwoord compleet is.
 
-Een concept krijgt 5 s en een definitieve vertaling 10 s per poging. Bij een time-out, netwerkfout of HTTP 5xx volgt voor de definitieve vertaling één nieuwe poging na 250 ms. Lege antwoorden en streams zonder `Stop` gelden als fouten. De gemarkeerde brontekst blijft op zijn plaats. De volgende geslaagde vertaling verwijdert de waarschuwing.
+Een concept krijgt 5 s en een definitieve vertaling 10 s per poging. Bij een time-out, netwerkfout of HTTP 5xx volgt voor de definitieve vertaling één nieuwe poging na 250 ms. Lege antwoorden en streams zonder `finish_reason: "stop"` gelden als fouten. De gemarkeerde brontekst blijft op zijn plaats. De volgende geslaagde vertaling verwijdert de waarschuwing.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Controle
 

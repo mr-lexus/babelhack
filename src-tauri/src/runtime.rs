@@ -22,6 +22,7 @@ pub struct CaptionCue {
 
 #[derive(Clone, Serialize)]
 pub struct View {
+    pub route: Option<String>,
     pub version: u64,
     pub active: bool,
     pub demo: bool,
@@ -46,6 +47,7 @@ pub struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
+            route: None,
             version: VERSION.load(Ordering::Relaxed),
             active: false,
             demo: false,
@@ -131,7 +133,7 @@ impl View {
 }
 
 pub struct Runtime {
-    pub app: AppHandle,
+    app: Option<AppHandle>,
     pub view: Mutex<View>,
     pub record: Mutex<Record>,
     pub cfg: Config,
@@ -141,7 +143,7 @@ pub struct Runtime {
     pub dropped: Arc<AtomicU32>,
 }
 impl Runtime {
-    pub fn new(app: AppHandle, cfg: Config, title: String) -> Self {
+    pub fn new(app: Option<AppHandle>, cfg: Config, title: String) -> Self {
         let record = Record::new(&cfg, title);
         let view = View {
             active: true,
@@ -170,8 +172,10 @@ impl Runtime {
         v.advance();
         v.paused = self.paused.load(Ordering::Relaxed);
         self.update_audio(&mut v);
-        let _ = self.app.emit("session-state", &*v);
-        crate::tray::refresh(&self.app, &v);
+        if let Some(app) = &self.app {
+            let _ = app.emit("session-state", &*v);
+            crate::tray::refresh(app, &v);
+        }
     }
     pub fn snapshot(&self) -> View {
         let mut v = self.view.lock().unwrap().clone();
@@ -226,7 +230,9 @@ impl Runtime {
         } else {
             None
         };
-        let _ = self.app.emit("history-changed", summary);
+        if let Some(app) = &self.app {
+            let _ = app.emit("history-changed", summary);
+        }
     }
     pub fn finish(&self) {
         self.level.store(0, Ordering::Relaxed);

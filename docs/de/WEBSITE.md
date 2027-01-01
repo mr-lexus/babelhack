@@ -21,7 +21,7 @@ Die Demo spielt eine lokale englische Aufnahme ohne Übersetzungs-API oder Audio
 
 ## Prüfungen und Bereitstellung
 
-Die lokalen Tests nutzen das installierte Chrome und WebKit aus Playwright. Sie vergleichen die Sprachen mit `LANGUAGES` in `src/types.ts` und prüfen Wiedergabe, alle 12 Downloads, Tastaturfokus, Metadaten und Seiten ohne JavaScript. Die Breiten reichen von 320 bis 1440 px. Axe läuft bei 390 und 1440 px.
+Die lokalen Tests nutzen das installierte Chrome und WebKit aus Playwright. Sie vergleichen die Sprachen mit `LANGUAGES` in `src/types.ts` und prüfen Wiedergabe, alle 17 Downloads, Tastaturfokus, Metadaten und Seiten ohne JavaScript. Die Breiten reichen von 320 bis 1440 px. Axe läuft bei 390 und 1440 px.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ Prüfe nach einer [Desktop-Veröffentlichung](RELEASING.md) Pakete, `SHA256SUMS.
 ## Medien und Schriften
 
 Bearbeite für die Vorschau mit 1200 × 630 Pixeln `website-tests/social-card.html` und führe `node website-tests/render-social-card.mjs` aus. Passe nach dem Umbenennen von `social-card-v3.png` die Vorlage und Tests an.
+
+Zeichnen Sie nur das App-Fenster mit einem Demoprofil auf. Verwenden Sie für Untertitel ein neutrales Hintergrundbild. Desktop, andere Programme und persönliche Daten dürfen auf Fotos und Videos nicht zu sehen sein.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — 14 Sekunden lange Aufnahme aus Sound. Die Startzeiten stehen in `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Bilder der Windows-Demo. Öffne das Untertitelfenster mit `?overlay=1`.

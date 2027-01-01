@@ -2,11 +2,11 @@
 
 [← Documentație](README.md)
 
-Ascunderea ferestrei păstrează sesiunea, subtitrările și setările nesalvate. În Windows, un clic stânga pe pictogramă readuce fereastra, iar un clic dreapta deschide meniul. În macOS și Linux, apăsați pictograma și alegeți **Показать окно** (afișați fereastra). Meniul controlează traducerea, subtitrările și setările. Captura începe doar la cerere.
+Ascunderea ferestrei păstrează sesiunea, subtitrările și setările nesalvate. În Windows, un clic stânga pe pictogramă readuce fereastra, iar un clic dreapta deschide meniul. În macOS și Linux, apăsați pictograma și alegeți **Arată fereastra**. Meniul controlează traducerea, subtitrările și setările. Captura începe doar la cerere.
 
 `close_to_tray` este activat implicit în Windows și macOS și dezactivat în Linux. Linux poate necesita o extensie AppIndicator. `minimize_to_tray` este independent și dezactivat implicit. Dacă pictograma nu poate fi creată, închiderea și minimizarea funcționează normal. În macOS dispare și pictograma din Dock.
 
-După demonstrație, alegeți **Завершить сессию** (încheiați sesiunea). **Выйти из приложения** (ieșiți din aplicație) și comanda de ieșire a sistemului opresc captura, așteaptă sarcinile în curs și salvează istoricul dacă opțiunea este activă. Cererile repetate declanșează o singură închidere.
+După demonstrație, alegeți **Încheie sesiunea**. **Ieși din aplicație** și comanda de ieșire a sistemului opresc captura, așteaptă sarcinile în curs și salvează istoricul dacă opțiunea este activă. Cererile repetate declanșează o singură închidere.
 
 ## Verificare
 

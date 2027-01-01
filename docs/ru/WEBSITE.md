@@ -21,7 +21,7 @@ node scripts/serve-website.mjs
 
 ## Проверки и публикация
 
-Локальные тесты используют установленный Chrome и WebKit из Playwright. Они сверяют языки с `LANGUAGES` в `src/types.ts`, проверяют плеер, 12 вариантов загрузки, управление фокусом с клавиатуры, метаданные и страницы без JavaScript. Диапазон ширины — 320–1440 пикселей. Axe запускается при ширине 390 и 1440 пикселей.
+Локальные тесты используют установленный Chrome и WebKit из Playwright. Они сверяют языки с `LANGUAGES` в `src/types.ts`, проверяют плеер, 17 вариантов загрузки, управление фокусом с клавиатуры, метаданные и страницы без JavaScript. Диапазон ширины — 320–1440 пикселей. Axe запускается при ширине 390 и 1440 пикселей.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ npx prettier --check website/index.html website/styles.css website/site.js websi
 ## Ресурсы сайта
 
 Для обложки 1200 × 630 отредактируйте `website-tests/social-card.html` и выполните `node website-tests/render-social-card.mjs`. Если переименуете `social-card-v3.png`, обновите шаблон и тесты.
+
+Снимайте только окно приложения с демонстрационным профилем. Для субтитров используйте нейтральное изображение. Проверьте, что на снимках и видео нет рабочего стола, других программ и личных данных.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — Запись длиной 14 секунд создана в Sound. Время начала реплик задано в `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Снимки демо под Windows. Для окна субтитров используйте `?overlay=1`.

@@ -2,11 +2,11 @@
 
 [← Documentación](README.md)
 
-Al ocultar la ventana se mantienen la sesión, los subtítulos y los ajustes sin guardar. En Windows, un clic izquierdo en el icono restaura la ventana y el derecho abre el menú. En macOS y Linux, pulse el icono y elija **Показать окно** (mostrar ventana). El menú controla la traducción, los subtítulos y los ajustes. La captura solo se inicia a petición del usuario.
+Al ocultar la ventana se mantienen la sesión, los subtítulos y los ajustes sin guardar. En Windows, un clic izquierdo en el icono restaura la ventana y el derecho abre el menú. En macOS y Linux, pulse el icono y elija **Mostrar ventana**. El menú controla la traducción, los subtítulos y los ajustes. La captura solo se inicia a petición del usuario.
 
 `close_to_tray` está activado de forma predeterminada en Windows y macOS y desactivado en Linux. Linux puede requerir una extensión AppIndicator. `minimize_to_tray` es independiente y está desactivado de inicio. Si no se crea el icono, cerrar y minimizar funcionan como de costumbre. En macOS también se oculta el icono del Dock.
 
-Tras la demo, elija **Завершить сессию** (finalizar sesión). **Выйти из приложения** (salir de la aplicación) y la orden de salida del sistema detienen la captura, esperan las tareas en curso y guardan el historial si está habilitado. Varias solicitudes de salida producen un solo cierre.
+Tras la demo, elija **Finalizar sesión**. **Salir de la aplicación** y la orden de salida del sistema detienen la captura, esperan las tareas en curso y guardan el historial si está habilitado. Varias solicitudes de salida producen un solo cierre.
 
 ## Comprobación
 

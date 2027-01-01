@@ -2,11 +2,11 @@
 
 [← Documentation](README.md)
 
-Masquer la fenêtre conserve la session, les sous-titres et les réglages non enregistrés. Sous Windows, un clic gauche sur l’icône restaure la fenêtre, un clic droit ouvre le menu. Sous macOS et Linux, cliquez sur l’icône et choisissez **Показать окно** (afficher la fenêtre). Le menu gère la traduction, les sous-titres et les réglages. La capture démarre uniquement sur demande.
+Masquer la fenêtre conserve la session, les sous-titres et les réglages non enregistrés. Sous Windows, un clic gauche sur l’icône restaure la fenêtre, un clic droit ouvre le menu. Sous macOS et Linux, cliquez sur l’icône et choisissez **Afficher la fenêtre**. Le menu gère la traduction, les sous-titres et les réglages. La capture démarre uniquement sur demande.
 
 `close_to_tray` est activé par défaut sous Windows et macOS, désactivé sous Linux. Linux peut nécessiter une extension AppIndicator. `minimize_to_tray` est indépendant et désactivé par défaut. Si la création de l’icône échoue, fermeture et réduction fonctionnent normalement. Sous macOS, l’icône du Dock disparaît aussi.
 
-Après la démo, choisissez **Завершить сессию** (terminer la session). **Выйти из приложения** (quitter l’application) et la commande système Quitter arrêtent la capture, attendent les tâches en cours et sauvegardent l’historique si cette option est active. Plusieurs demandes ne déclenchent qu’un seul arrêt.
+Après la démo, choisissez **Terminer la session**. **Quitter l’application** et la commande système Quitter arrêtent la capture, attendent les tâches en cours et sauvegardent l’historique si cette option est active. Plusieurs demandes ne déclenchent qu’un seul arrêt.
 
 ## Vérification
 

@@ -2,11 +2,11 @@
 
 [← Documentação](README.md)
 
-Ocultar a janela mantém a sessão, as legendas e as configurações não salvas. No Windows, clique com o botão esquerdo no ícone para restaurar a janela ou com o direito para abrir o menu. No macOS e Linux, clique no ícone e escolha **Показать окно** (mostrar janela). O menu controla a tradução, as legendas e as configurações. A captura só começa a pedido do usuário.
+Ocultar a janela mantém a sessão, as legendas e as configurações não salvas. No Windows, clique com o botão esquerdo no ícone para restaurar a janela ou com o direito para abrir o menu. No macOS e Linux, clique no ícone e escolha **Mostrar janela**. O menu controla a tradução, as legendas e as configurações. A captura só começa a pedido do usuário.
 
 `close_to_tray` vem ativado no Windows e macOS e desativado no Linux. O Linux pode precisar de uma extensão AppIndicator. `minimize_to_tray` é independente e vem desativado. Se a criação do ícone falhar, fechar e minimizar funcionam normalmente. No macOS, o ícone do Dock também fica oculto.
 
-Após a demonstração, escolha **Завершить сессию** (encerrar sessão). **Выйти из приложения** (sair do aplicativo) e o comando de saída do sistema interrompem a captura, aguardam as tarefas pendentes e salvam o histórico se a opção estiver ativada. Pedidos repetidos iniciam um único encerramento.
+Após a demonstração, escolha **Encerrar sessão**. **Sair do aplicativo** e o comando de saída do sistema interrompem a captura, aguardam as tarefas pendentes e salvam o histórico se a opção estiver ativada. Pedidos repetidos iniciam um único encerramento.
 
 ## Verificação
 

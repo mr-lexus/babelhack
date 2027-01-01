@@ -2,11 +2,11 @@
 
 [← Documentazione](README.md)
 
-Nascondere la finestra mantiene la sessione, i sottotitoli e le impostazioni non salvate. Su Windows, un clic sinistro sull’icona ripristina la finestra e un clic destro apre il menu. Su macOS e Linux, fare clic sull’icona e scegliere **Показать окно** (mostra finestra). Il menu controlla traduzione, sottotitoli e impostazioni. L’acquisizione inizia solo su richiesta.
+Nascondere la finestra mantiene la sessione, i sottotitoli e le impostazioni non salvate. Su Windows, un clic sinistro sull’icona ripristina la finestra e un clic destro apre il menu. Su macOS e Linux, fare clic sull’icona e scegliere **Mostra finestra**. Il menu controlla traduzione, sottotitoli e impostazioni. L’acquisizione inizia solo su richiesta.
 
 `close_to_tray` è attivo per impostazione predefinita su Windows e macOS e disattivato su Linux. Linux può richiedere un’estensione AppIndicator. `minimize_to_tray` è indipendente e inizialmente disattivato. Se la creazione dell’icona fallisce, chiusura e riduzione a icona funzionano normalmente. Su macOS scompare anche l’icona del Dock.
 
-Dopo la demo, scegliere **Завершить сессию** (termina sessione). **Выйти из приложения** (esci dall’app) e il comando di uscita del sistema fermano l’acquisizione, attendono le attività in corso e salvano la cronologia se abilitata. Richieste ripetute avviano una sola procedura di uscita.
+Dopo la demo, scegliere **Termina sessione**. **Esci dall’app** e il comando di uscita del sistema fermano l’acquisizione, attendono le attività in corso e salvano la cronologia se abilitata. Richieste ripetute avviano una sola procedura di uscita.
 
 ## Verifica
 

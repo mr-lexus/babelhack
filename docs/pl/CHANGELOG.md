@@ -2,6 +2,10 @@
 
 [← Dokumentacja](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Dodaliśmy osobne profile rozpoznawania i tłumaczenia, obsługę własnych kluczy i bram oraz lokalnych modeli dla Whisper i llama.cpp. Interfejs jest dostępny w 14 językach. Język interfejsu zapisuje się niezależnie od języków mowy i tłumaczenia.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Lepsza obsługa zerwanych połączeń, wyszukiwanie w archiwum i nowa ikona. Dotychczasowe profile zostają zachowane.

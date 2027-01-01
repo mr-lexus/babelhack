@@ -2,11 +2,11 @@
 
 [← Documentatie](README.md)
 
-Als u het venster verbergt, blijven de sessie, ondertitels en niet-opgeslagen instellingen behouden. Klik in Windows met links op het pictogram om het venster te herstellen of met rechts voor het menu. Klik in macOS en Linux op het pictogram en kies **Показать окно** (venster tonen). Het menu beheert vertaling, ondertitels en instellingen. De opname start alleen op verzoek.
+Als u het venster verbergt, blijven de sessie, ondertitels en niet-opgeslagen instellingen behouden. Klik in Windows met links op het pictogram om het venster te herstellen of met rechts voor het menu. Klik in macOS en Linux op het pictogram en kies **Venster tonen**. Het menu beheert vertaling, ondertitels en instellingen. De opname start alleen op verzoek.
 
 `close_to_tray` staat standaard aan in Windows en macOS en uit in Linux. In Linux is soms een AppIndicator-extensie nodig. `minimize_to_tray` werkt onafhankelijk en staat standaard uit. Als het pictogram niet kan worden aangemaakt, werken sluiten en minimaliseren zoals gewoonlijk. In macOS verdwijnt ook het Dock-pictogram.
 
-Kies na de demo **Завершить сессию** (sessie beëindigen). **Выйти из приложения** (app afsluiten) en de systeemopdracht om af te sluiten stoppen de opname, wachten op lopende taken en bewaren de geschiedenis als die optie aanstaat. Ook bij herhaalde verzoeken sluit de app maar één keer af.
+Kies na de demo **Sessie beëindigen**. **App afsluiten** en de systeemopdracht om af te sluiten stoppen de opname, wachten op lopende taken en bewaren de geschiedenis als die optie aanstaat. Ook bij herhaalde verzoeken sluit de app maar één keer af.
 
 ## Controle
 

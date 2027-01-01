@@ -2,6 +2,10 @@
 
 [← Documentation](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Added separate speech and translation profiles, support for your own keys and gateways, local Whisper and llama.cpp models and an interface in 14 languages. The interface language is saved independently of the speech and translation languages.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Better handling of connection drops, archive search and a new icon. Existing profiles carry over.

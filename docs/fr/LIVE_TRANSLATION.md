@@ -2,15 +2,17 @@
 
 [← Documentation](README.md)
 
-`is_final` confirme un fragment de parole. `speech_final` et `UtteranceEnd` seuls ne terminent pas une phrase. Une nouvelle phrase indépendante ou 650 ms sans texte confirment une fin probable. Sinon, le délai est de 1 800 ms. Un résultat provisoire en cours bloque le minuteur. Les abréviations et les longues pauses peuvent tromper cette heuristique.
+Le traitement d’un segment commence après environ 480 ms de silence ou 10 s de parole continue. SSE fournit le texte progressivement, JSON en une seule réponse. Si le test de deux secondes prend plus de deux secondes, essayez un modèle plus petit.
+
+**Deepgram** · `is_final` confirme un fragment de parole. `speech_final` et `UtteranceEnd` seuls ne terminent pas une phrase. Une nouvelle phrase indépendante ou 650 ms sans texte confirment une fin probable. Sinon, le délai est de 1 800 ms. Un résultat provisoire en cours bloque le minuteur. Les abréviations et les longues pauses peuvent tromper cette heuristique.
 
 À partir de 72 mots ou 600 caractères, le passage se termine à la limite d’un paquet confirmé. En cas de coupure, la partie confirmée est traduite et la suite incertaine reçoit un avertissement distinct.
 
-Les brouillons commencent à 3 mots ou 16 caractères, à au moins 750 ms d’intervalle. OpenAI reçoit le passage, le contexte précédent, le glossaire et le brouillon pertinent. Une correction annule une requête obsolète. Un brouillon identique peut servir de traduction définitive. Les mots entiers apparaissent toutes les 80 ms environ, sauf les deux derniers mots ou quatre caractères CJK. Un début réécrit attend la fin de la réponse.
+**SSE** · Les brouillons commencent à 3 mots ou 16 caractères, à au moins 750 ms d’intervalle. Le service de traduction reçoit le passage, le contexte précédent, le glossaire et le brouillon pertinent. Une correction annule une requête obsolète. Un brouillon identique peut servir de traduction définitive. Les mots entiers apparaissent toutes les 80 ms environ, sauf les deux derniers mots ou quatre caractères CJK. Un début réécrit attend la fin de la réponse.
 
-Un brouillon dispose de 5 s. La traduction définitive dispose de 10 s par tentative, avec un seul nouvel essai après 250 ms en cas de dépassement, d’erreur réseau ou HTTP 5xx. Une réponse vide ou un flux sans `Stop` constitue un échec. L’original reste à sa place avec une marque. La traduction réussie suivante lève l’avertissement.
+Un brouillon dispose de 5 s. La traduction définitive dispose de 10 s par tentative, avec un seul nouvel essai après 250 ms en cas de dépassement, d’erreur réseau ou HTTP 5xx. Une réponse vide ou un flux sans `finish_reason: "stop"` constitue un échec. L’original reste à sa place avec une marque. La traduction réussie suivante lève l’avertissement.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Vérification
 

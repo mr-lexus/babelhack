@@ -1,8 +1,11 @@
+import { useT } from "./i18n";
 import { memo, useEffect, useState, type CSSProperties } from "react";
 import { command, desktop, errorText } from "./api";
 import { Icon } from "./Icon";
+import Connection from "./Connection";
+import { profileError, routePreview, translates } from "./profiles";
 import { LANGUAGES } from "./types";
-import type { ConfigStatus, OutputDevice } from "./types";
+import type { ConfigStatus, CredentialChanges, OutputDevice } from "./types";
 
 export default memo(function Settings({
   config,
@@ -13,8 +16,14 @@ export default memo(function Settings({
   active: boolean;
   onSaved: () => void;
 }) {
+  const t = useT();
+  const spacing = (value: number) =>
+    value.toLocaleString(t.locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
   const [draft, setDraft] = useState(config);
-  const [keys, setKeys] = useState({ deepgram: "", openai: "" });
+  const [keys, setKeys] = useState<CredentialChanges>({});
   const [devices, setDevices] = useState<OutputDevice[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,23 +50,47 @@ export default memo(function Settings({
     setDraft((d) => ({ ...d, [key]: value }));
     setDirty(true);
   }
+  function changeKey(id: string, value: string | null | undefined) {
+    setKeys((previous) => {
+      if (value !== undefined) return { ...previous, [id]: value };
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+    setDirty(true);
+  }
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    const form = e.currentTarget;
+    const invalid = draft.profiles.find((p) => profileError(p, t));
+    if (invalid) {
+      field(
+        translates(invalid) ? "translation_profile_id" : "speech_profile_id",
+        invalid.id,
+      );
+      setError(
+        (invalid.name || t("Профиль")) + " · " + profileError(invalid, t),
+      );
+      form.scrollIntoView();
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       await command("set_config", {
         args: {
           config: draft,
-          deepgramKey: keys.deepgram || null,
-          openaiKey: keys.openai || null,
+          credentialChanges: Object.entries(keys)
+            .filter(([, key]) => key === null || key.trim())
+            .map(([id, key]) => ({ id, key: key?.trim() ?? null })),
         },
       });
-      setKeys({ deepgram: "", openai: "" });
+      setKeys({});
       setDirty(false);
       onSaved();
     } catch (e) {
       setError(errorText(e));
+      form.scrollIntoView();
     } finally {
       setBusy(false);
     }
@@ -69,88 +102,95 @@ export default memo(function Settings({
           <div className="banner subtle">
             <Icon name="info" size={18} />
             <span>
-              Языки, модель, устройство и сохранение истории применятся к
-              следующей сессии. Оформление субтитров и истории изменится после
-              сохранения.
+              {t(
+                "Подключения, языки, устройство и сохранение истории применятся к следующей сессии. Оформление субтитров и истории изменится после сохранения.",
+              )}
             </span>
           </div>
         )}
         {config.credential_error && (
           <div className="banner error" role="alert">
-            {config.credential_error}
+            {t.message(config.credential_error)}
           </div>
         )}
         {error && (
           <div className="banner error" role="alert">
-            {error}
+            {t.message(error)}
           </div>
         )}
+        <section className="settings-section interface-language">
+          <div className="settings-section-heading">
+            <span className="setting-icon">
+              <Icon name="globe" />
+            </span>
+            <div>
+              <h2 id="interface-label">{t("Язык интерфейса")}</h2>
+              <p id="interface-hint">
+                {t(
+                  "Меняет язык меню и кнопок. Языки речи и перевода остаются прежними.",
+                )}
+              </p>
+            </div>
+          </div>
+          <select
+            id="ui-language"
+            aria-labelledby="interface-label"
+            aria-describedby="interface-hint"
+            value={draft.ui_language ?? "ru"}
+            onChange={(e) => field("ui_language", e.target.value)}
+          >
+            {Object.entries(LANGUAGES).map(([code, name]) => (
+              <option key={code} value={code} lang={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </section>
         <section className="settings-section">
           <div className="settings-section-heading">
             <span className="setting-icon">
               <Icon name="shield" />
             </span>
             <div>
-              <h2>Подключения</h2>
-              <p>Ваши ключи, ваши аккаунты. Оплата API — у провайдеров.</p>
+              <h2>{t("Подключения")}</h2>
+              <p>{t("Для звука и текста можно выбрать разные серверы.")}</p>
             </div>
           </div>
-          <div className="field-grid">
-            <label className="field">
-              <span>
-                Deepgram API key{" "}
-                <b className={config.has_deepgram ? "key-ok" : "key-missing"}>
-                  {config.has_deepgram ? "Сохранён" : "Не задан"}
-                </b>
-              </span>
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={keys.deepgram}
-                disabled={!desktop}
-                placeholder={
-                  config.has_deepgram
-                    ? "Оставьте пустым, чтобы сохранить ключ"
-                    : "Вставьте ключ Deepgram"
-                }
-                onChange={(e) => {
-                  setKeys((k) => ({ ...k, deepgram: e.target.value }));
+          {(["speech_profile_id", "translation_profile_id"] as const).map(
+            (role) => (
+              <Connection
+                key={role + ":" + draft[role]}
+                role={role}
+                active={active}
+                config={config}
+                draft={draft}
+                keys={keys}
+                onChange={(profiles, id) => {
+                  setDraft((current) => ({ ...current, profiles, [role]: id }));
                   setDirty(true);
+                  setError("");
                 }}
-              />
-              <small>Распознаёт системный звук в текст.</small>
-            </label>
-            <label className="field">
-              <span>
-                OpenAI API key{" "}
-                <b className={config.has_openai ? "key-ok" : "key-missing"}>
-                  {config.has_openai ? "Сохранён" : "Не задан"}
-                </b>
-              </span>
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={keys.openai}
-                disabled={!desktop}
-                placeholder={
-                  config.has_openai
-                    ? "Оставьте пустым, чтобы сохранить ключ"
-                    : "Вставьте ключ OpenAI"
-                }
-                onChange={(e) => {
-                  setKeys((k) => ({ ...k, openai: e.target.value }));
+                onEdit={(id, changes) => {
+                  // A download can finish after the other connection has changed.
+                  setDraft((current) => ({
+                    ...current,
+                    profiles: current.profiles.map((p) =>
+                      p.id === id ? { ...p, ...changes } : p,
+                    ),
+                  }));
                   setDirty(true);
+                  setError("");
                 }}
+                onKey={changeKey}
               />
-              <small>Переводит распознанные фразы.</small>
-            </label>
-          </div>
+            ),
+          )}
           <div className="inline-note">
             <Icon name="shield" size={15} />
-            Ключи хранятся в {platform.credential_store} и не возвращаются в
-            интерфейс.
+            {t(
+              "Ключи хранятся в {0} и не возвращаются в интерфейс.",
+              t.message(platform.credential_store),
+            )}
           </div>
         </section>
         <section className="settings-section">
@@ -159,15 +199,15 @@ export default memo(function Settings({
               <Icon name="globe" />
             </span>
             <div>
-              <h2>Языки и перевод</h2>
-              <p>Настройте перевод под свой разговор.</p>
+              <h2>{t("Языки и перевод")}</h2>
+              <p>{t("Настройте перевод под свой разговор.")}</p>
             </div>
           </div>
           <div className="field-grid">
             <label className="field">
-              <span>Язык собеседника</span>
+              <span>{t("Язык собеседника")}</span>
               <select
-                aria-label="Язык собеседника"
+                aria-label={t("Язык собеседника")}
                 value={draft.source_language}
                 onChange={(e) => field("source_language", e.target.value)}
               >
@@ -179,9 +219,9 @@ export default memo(function Settings({
               </select>
             </label>
             <label className="field">
-              <span>Переводить на</span>
+              <span>{t("Переводить на")}</span>
               <select
-                aria-label="Переводить на"
+                aria-label={t("Переводить на")}
                 value={draft.target_language}
                 onChange={(e) => field("target_language", e.target.value)}
               >
@@ -192,55 +232,26 @@ export default memo(function Settings({
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>Модель перевода</span>
-              <input
-                value={draft.openai_model}
-                list="models"
-                maxLength={120}
-                required
-                onChange={(e) => field("openai_model", e.target.value)}
-              />
-              <datalist id="models">
-                <option value="gpt-4.1-mini" />
-                <option value="gpt-4.1-nano" />
-                <option value="gpt-5-nano" />
-              </datalist>
-              <small>
-                Модель должна поддерживать Chat Completions и потоковый ответ.
-              </small>
-            </label>
-            <label className="field">
-              <span>Модель распознавания</span>
-              <select
-                value={draft.deepgram_model}
-                onChange={(e) => field("deepgram_model", e.target.value)}
-              >
-                <option value="nova-3">Deepgram Nova-3</option>
-                <option value="nova-2">Deepgram Nova-2</option>
-              </select>
-              <small>
-                Доступность языка зависит от модели и аккаунта Deepgram.
-              </small>
-            </label>
           </div>
           <label className="field glossary">
             <span>
-              Словарь перевода <small>{draft.glossary.length} / 4000</small>
+              {t("Словарь перевода")}{" "}
+              <small>{draft.glossary.length} / 4000</small>
             </span>
             <textarea
-              aria-label="Словарь перевода"
+              aria-label={t("Словарь перевода")}
               rows={4}
               maxLength={4000}
-              placeholder={
-                "pull request = пул-реквест\non-call = дежурство\nAcme = Acme"
-              }
+              placeholder={t(
+                "pull request = пул-реквест\non-call = дежурство\nAcme = Acme",
+              )}
               value={draft.glossary}
               onChange={(e) => field("glossary", e.target.value)}
             />
             <small>
-              Термин = предпочтительный перевод, по одному на строку. Передаётся
-              переводчику как справочная информация.
+              {t(
+                "Термин = предпочтительный перевод, по одному на строку. Передаётся переводчику как справочная информация.",
+              )}
             </small>
           </label>
         </section>
@@ -250,28 +261,30 @@ export default memo(function Settings({
               <Icon name="volume" />
             </span>
             <div>
-              <h2>Звук и хранение</h2>
-              <p>Захватывается звук выбранного устройства воспроизведения.</p>
+              <h2>{t("Звук и хранение")}</h2>
+              <p>
+                {t("Захватывается звук выбранного устройства воспроизведения.")}
+              </p>
             </div>
           </div>
           <label className="field">
             <span>
-              Аудиоустройство{" "}
+              {t("Аудиоустройство")}{" "}
               <button
                 type="button"
                 className="text-button"
-                aria-label="Обновить список устройств"
+                aria-label={t("Обновить список устройств")}
                 onClick={() =>
                   void command<OutputDevice[]>("list_output_devices")
                     .then(setDevices)
                     .catch((e) => setError(errorText(e)))
                 }
               >
-                Обновить список
+                {t("Обновить список")}
               </button>
             </span>
             <select
-              aria-label="Аудиоустройство"
+              aria-label={t("Аудиоустройство")}
               value={selectedDevice?.id ?? draft.audio_device ?? ""}
               onChange={(e) => {
                 field("audio_device", e.target.value || null);
@@ -281,10 +294,13 @@ export default memo(function Settings({
                 );
               }}
             >
-              <option value="">Системное устройство по умолчанию</option>
+              <option value="">{t("Системное устройство по умолчанию")}</option>
               {draft.audio_device && !selectedDevice && (
                 <option value={draft.audio_device}>
-                  {draft.audio_device_name ?? draft.audio_device} — недоступно
+                  {t(
+                    "{0} — недоступно",
+                    draft.audio_device_name ?? draft.audio_device ?? "",
+                  )}
                 </option>
               )}
               {devices.map((d) => (
@@ -294,14 +310,17 @@ export default memo(function Settings({
               ))}
             </select>
             <small>
-              {platform.audio_backend}. {platform.audio_help}
+              {t.message(platform.audio_backend)}.{" "}
+              {t.message(platform.audio_help)}
             </small>
           </label>
           <label className="toggle-row">
             <div>
-              <strong>Сохранять историю на компьютере</strong>
+              <strong>{t("Сохранять историю на компьютере")}</strong>
               <small>
-                Оригинал и перевод сохраняются после каждой законченной фразы.
+                {t(
+                  "Оригинал и перевод сохраняются после каждой законченной фразы.",
+                )}
               </small>
             </div>
             <input
@@ -312,10 +331,11 @@ export default memo(function Settings({
           </label>
           <label className="toggle-row">
             <div>
-              <strong>Запускать при входе в систему</strong>
+              <strong>{t("Запускать при входе в систему")}</strong>
               <small>
-                Приложение откроется при входе. Захват звука запускается
-                вручную.
+                {t(
+                  "Приложение откроется при входе. Захват звука запускается вручную.",
+                )}
               </small>
             </div>
             <input
@@ -339,29 +359,35 @@ export default memo(function Settings({
           </label>
           <div className="inline-note">
             <Icon name="info" size={15} />
-            При переводе звук отправляется в Deepgram, а текст — в OpenAI.
-            Аудиофайлы локально не сохраняются.
+            <span className="route-text">
+              {routePreview(draft, t)}.{" "}
+              {t("Приложение не сохраняет аудиофайлы.")}
+            </span>
           </div>
         </section>
         <section className="settings-section">
           <div className="settings-section-heading">
             <div>
-              <h2>Окно и системный трей</h2>
-              <p>Перевод продолжает работать, когда главное окно скрыто.</p>
+              <h2>{t("Окно и системный трей")}</h2>
+              <p>
+                {t("Перевод продолжает работать, когда главное окно скрыто.")}
+              </p>
             </div>
           </div>
           {desktop && !config.tray_available && (
             <div className="inline-note">
-              Системный трей недоступен. Окно сворачивается и закрывается
-              обычным способом.
+              {t(
+                "Системный трей недоступен. Окно сворачивается и закрывается обычным способом.",
+              )}
             </div>
           )}
           <label className="toggle-row">
             <div>
-              <strong>Закрывать крестиком в трей</strong>
+              <strong>{t("Закрывать крестиком в трей")}</strong>
               <small>
-                Крестик и Alt+F4 скрывают окно. Для полного выхода выберите
-                «Выйти из приложения» в меню трея.
+                {t(
+                  "Крестик и Alt+F4 скрывают окно. Для полного выхода выберите «Выйти из приложения» в меню трея.",
+                )}
               </small>
             </div>
             <input
@@ -373,10 +399,11 @@ export default memo(function Settings({
           </label>
           <label className="toggle-row">
             <div>
-              <strong>Сворачивать в трей вместо панели задач</strong>
+              <strong>{t("Сворачивать в трей вместо панели задач")}</strong>
               <small>
-                Кнопка «Свернуть» скрывает главное окно и убирает его из панели
-                задач. Субтитры остаются видимыми.
+                {t(
+                  "Кнопка «Свернуть» скрывает главное окно и убирает его из панели задач. Субтитры остаются видимыми.",
+                )}
               </small>
             </div>
             <input
@@ -388,8 +415,12 @@ export default memo(function Settings({
           </label>
           <div className="inline-note">
             {platform.os === "linux"
-              ? "Для трея Linux нужна поддержка AppIndicator в рабочем окружении (например, расширение GNOME). Вернуть окно можно пунктом «Показать окно» в меню значка."
-              : "Меню значка: показать окно, субтитры, начать / приостановить / продолжить перевод, завершить сессию, настройки и выход."}
+              ? t(
+                  "Для трея Linux нужна поддержка AppIndicator в рабочем окружении (например, расширение GNOME). Вернуть окно можно пунктом «Показать окно» в меню значка.",
+                )
+              : t(
+                  "Меню значка: показать окно, субтитры, начать / приостановить / продолжить перевод, завершить сессию, настройки и выход.",
+                )}
           </div>
         </section>
         <section className="settings-section">
@@ -398,8 +429,8 @@ export default memo(function Settings({
               <Icon name="history" />
             </span>
             <div>
-              <h2>Лента и сохранённая история</h2>
-              <p>Оформление записей в основном окне</p>
+              <h2>{t("Лента и сохранённая история")}</h2>
+              <p>{t("Оформление записей в основном окне")}</p>
             </div>
           </div>
           <div
@@ -417,7 +448,9 @@ export default memo(function Settings({
               <time>00:12</time>
               <div>
                 <p className="entry-source">Tell me about your experience.</p>
-                <p className="entry-translation">Расскажите о своём опыте.</p>
+                <p className="entry-translation">
+                  {t("Расскажите о своём опыте.")}
+                </p>
               </div>
             </article>
             <article className="history-preview-entry">
@@ -427,7 +460,7 @@ export default memo(function Settings({
                   I enjoy building reliable products.
                 </p>
                 <p className="entry-translation">
-                  Мне нравится создавать надёжные продукты.
+                  {t("Мне нравится создавать надёжные продукты.")}
                 </p>
               </div>
             </article>
@@ -436,7 +469,7 @@ export default memo(function Settings({
             [
               [
                 "history_font_size",
-                "Шрифт ленты и сохранённой истории",
+                t("Шрифт ленты и сохранённой истории"),
                 11,
                 24,
                 1,
@@ -444,7 +477,7 @@ export default memo(function Settings({
               ],
               [
                 "history_line_height",
-                "Интервал строк ленты и сохранённой истории",
+                t("Интервал строк ленты и сохранённой истории"),
                 1,
                 2,
                 0.05,
@@ -452,7 +485,7 @@ export default memo(function Settings({
               ],
               [
                 "history_entry_spacing",
-                "Отступы записей в ленте и истории",
+                t("Отступы записей в ленте и истории"),
                 2,
                 24,
                 1,
@@ -465,7 +498,7 @@ export default memo(function Settings({
                 {label}{" "}
                 <b>
                   {step < 1
-                    ? (draft[key] ?? fallback).toFixed(2)
+                    ? spacing(draft[key] ?? fallback)
                     : (draft[key] ?? fallback) + "px"}
                 </b>
               </span>
@@ -492,7 +525,7 @@ export default memo(function Settings({
               setDirty(true);
             }}
           >
-            Компактный вид истории
+            {t("Компактный вид истории")}
           </button>
         </section>
       </fieldset>
@@ -503,13 +536,13 @@ export default memo(function Settings({
               <Icon name="live" />
             </span>
             <div>
-              <h2>Субтитры</h2>
-              <p>Поверх остальных окон</p>
+              <h2>{t("Субтитры")}</h2>
+              <p>{t("Поверх остальных окон")}</p>
             </div>
           </div>
           {!platform.overlay_transparency && (
             <p className="inline-note">
-              На macOS фон непрозрачный; цвет и размеры настраиваются.
+              {t("На macOS фон непрозрачный; цвет и размеры настраиваются.")}
             </p>
           )}
           <div
@@ -523,7 +556,7 @@ export default memo(function Settings({
               <i />
               <i />
               <i />
-              <span>ПРЕДПРОСМОТР</span>
+              <span>{t("ПРЕДПРОСМОТР")}</span>
             </div>
             <div
               className="overlay-history-preview"
@@ -534,10 +567,10 @@ export default memo(function Settings({
               }}
             >
               <div style={{ marginBottom: draft.overlay_history_spacing ?? 6 }}>
-                Спасибо, что присоединились к разговору.
+                {t("Спасибо, что присоединились к разговору.")}
               </div>
               <div style={{ marginBottom: draft.overlay_history_spacing ?? 6 }}>
-                Обсудим ваш опыт и последние проекты.
+                {t("Обсудим ваш опыт и последние проекты.")}
               </div>
             </div>
             {draft.overlay_show_source && (
@@ -555,12 +588,12 @@ export default memo(function Settings({
                 lineHeight: draft.overlay_line_height ?? 1.25,
               }}
             >
-              Давайте вместе создадим что-то отличное.
+              {t("Давайте вместе создадим что-то отличное.")}
             </p>
           </div>
           <label className="range-field">
             <span>
-              Размер перевода <b>{draft.overlay_realtime_font_size}px</b>
+              {t("Размер перевода")} <b>{draft.overlay_realtime_font_size}px</b>
             </span>
             <input
               type="range"
@@ -575,8 +608,8 @@ export default memo(function Settings({
           </label>
           <label className="range-field">
             <span>
-              Межстрочный интервал перевода{" "}
-              <b>{(draft.overlay_line_height ?? 1.25).toFixed(2)}</b>
+              {t("Межстрочный интервал перевода")}{" "}
+              <b>{spacing(draft.overlay_line_height ?? 1.25)}</b>
             </span>
             <input
               type="range"
@@ -589,10 +622,10 @@ export default memo(function Settings({
               }
             />
           </label>
-          <h3 className="settings-subheading">История в оверлее</h3>
+          <h3 className="settings-subheading">{t("История в оверлее")}</h3>
           <label className="range-field">
             <span>
-              Шрифт истории в оверлее <b>{draft.overlay_font_size}px</b>
+              {t("Шрифт истории в оверлее")} <b>{draft.overlay_font_size}px</b>
             </span>
             <input
               type="range"
@@ -609,7 +642,7 @@ export default memo(function Settings({
             [
               [
                 "overlay_history_line_height",
-                "Интервал строк истории в оверлее",
+                t("Интервал строк истории в оверлее"),
                 1,
                 2,
                 0.05,
@@ -617,7 +650,7 @@ export default memo(function Settings({
               ],
               [
                 "overlay_history_spacing",
-                "Отступ между фразами в оверлее",
+                t("Отступ между фразами в оверлее"),
                 0,
                 24,
                 1,
@@ -630,7 +663,7 @@ export default memo(function Settings({
                 {label}{" "}
                 <b>
                   {step < 1
-                    ? (draft[key] ?? fallback).toFixed(2)
+                    ? spacing(draft[key] ?? fallback)
                     : (draft[key] ?? fallback) + "px"}
                 </b>
               </span>
@@ -657,12 +690,12 @@ export default memo(function Settings({
               setDirty(true);
             }}
           >
-            Компактная история в оверлее
+            {t("Компактная история в оверлее")}
           </button>
-          <h3 className="settings-subheading">Оформление окна</h3>
+          <h3 className="settings-subheading">{t("Оформление окна")}</h3>
           <label className="range-field">
             <span>
-              Непрозрачность фона{" "}
+              {t("Непрозрачность фона")}{" "}
               <b>
                 {Math.round(
                   (platform.overlay_transparency ? draft.overlay_opacity : 1) *
@@ -683,7 +716,7 @@ export default memo(function Settings({
           </label>
           <label className="range-field">
             <span>
-              Последних фраз <b>{draft.overlay_lines}</b>
+              {t("Последних фраз")} <b>{draft.overlay_lines}</b>
             </span>
             <input
               type="range"
@@ -696,7 +729,7 @@ export default memo(function Settings({
           </label>
           <div className="color-fields">
             <label>
-              Фон
+              {t("Фон")}
               <input
                 type="color"
                 value={draft.overlay_bg_color}
@@ -704,7 +737,7 @@ export default memo(function Settings({
               />
             </label>
             <label>
-              Перевод
+              {t("Перевод")}
               <input
                 type="color"
                 value={draft.overlay_text_color}
@@ -712,7 +745,7 @@ export default memo(function Settings({
               />
             </label>
             <label>
-              История
+              {t("История")}
               <input
                 type="color"
                 value={draft.overlay_history_color}
@@ -721,7 +754,7 @@ export default memo(function Settings({
             </label>
           </div>
           <label className="toggle-row">
-            <strong>Показывать оригинал</strong>
+            <strong>{t("Показывать оригинал")}</strong>
             <input
               type="checkbox"
               checked={draft.overlay_show_source}
@@ -736,25 +769,29 @@ export default memo(function Settings({
               void command("reset_overlay").catch((e) => setError(errorText(e)))
             }
           >
-            Вернуть окно в центр
+            {t("Вернуть окно в центр")}
           </button>
           <p className="hint">
-            Перетащите окно за верхнюю панель. Размер меняется за правый нижний
-            угол.{" "}
+            {t(
+              "Перетащите окно за верхнюю панель. Размер меняется за правый нижний угол.",
+            )}{" "}
             {!platform.wayland && (
               <>
-                <kbd>{platform.overlay_shortcut}</kbd> скрывает и показывает
-                субтитры.
+                {t("Показывать или скрывать субтитры")}{" "}
+                <kbd>{platform.overlay_shortcut}</kbd>
               </>
             )}
             {platform.wayland &&
-              " В Wayland положение, режим поверх окон и глобальные сочетания определяет оконный менеджер. Используйте кнопку в главном окне."}
+              " " +
+                t(
+                  "В Wayland положение, режим поверх окон и глобальные сочетания определяет оконный менеджер. Используйте кнопку в главном окне.",
+                )}
           </p>
         </section>
       </fieldset>
       <div className="save-bar">
         <span>
-          {dirty ? "Есть несохранённые изменения" : "Настройки актуальны"}
+          {dirty ? t("Есть несохранённые изменения") : t("Настройки актуальны")}
         </span>
         <button
           type="submit"
@@ -762,7 +799,7 @@ export default memo(function Settings({
           disabled={busy || !dirty}
         >
           <Icon name="check" size={17} />
-          {busy ? "Сохранение…" : "Сохранить настройки"}
+          {busy ? t("Сохранение…") : t("Сохранить настройки")}
         </button>
       </div>
     </form>

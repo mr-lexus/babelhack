@@ -2,15 +2,17 @@
 
 [← Documentação](README.md)
 
-`is_final` confirma um fragmento de fala. `speech_final` e `UtteranceEnd` sozinhos não encerram uma frase. Uma nova frase independente ou 650 ms sem texto confirmam um fim provável. Nos demais casos, a espera é de 1.800 ms. Um resultado provisório em aberto bloqueia o temporizador. Abreviações e pausas longas podem confundir essa heurística.
+O processamento começa após cerca de 480 ms de silêncio ou 10 s de fala contínua. SSE envia texto em partes e JSON retorna uma resposta completa. Se o teste de dois segundos demorar mais de dois segundos, experimente um modelo menor.
+
+**Deepgram** · `is_final` confirma um fragmento de fala. `speech_final` e `UtteranceEnd` sozinhos não encerram uma frase. Uma nova frase independente ou 650 ms sem texto confirmam um fim provável. Nos demais casos, a espera é de 1.800 ms. Um resultado provisório em aberto bloqueia o temporizador. Abreviações e pausas longas podem confundir essa heurística.
 
 Ao atingir 72 palavras ou 600 caracteres, o trecho termina no limite de um pacote confirmado. Em caso de desconexão, a parte confirmada segue para tradução e o restante provisório recebe um aviso separado.
 
-Os rascunhos começam com 3 palavras ou 16 caracteres, com intervalo mínimo de 750 ms. A OpenAI recebe o trecho, o contexto anterior, o glossário e o rascunho pertinente. Uma correção cancela o pedido obsoleto. O rascunho pode servir como tradução final se o texto coincidir. Palavras inteiras aparecem a cada 80 ms aproximadamente, exceto as duas últimas palavras ou quatro caracteres CJK. Um início reescrito aparece ao término da resposta.
+**SSE** · Os rascunhos começam com 3 palavras ou 16 caracteres, com intervalo mínimo de 750 ms. O tradutor recebe o trecho, o contexto anterior, o glossário e o rascunho pertinente. Uma correção cancela o pedido obsoleto. O rascunho pode servir como tradução final se o texto coincidir. Palavras inteiras aparecem a cada 80 ms aproximadamente, exceto as duas últimas palavras ou quatro caracteres CJK. Um início reescrito aparece ao término da resposta.
 
-O limite é de 5 s para um rascunho e de 10 s por tentativa final. Em caso de tempo esgotado, falha de rede ou HTTP 5xx, a tradução final tem uma segunda tentativa após 250 ms. Respostas vazias ou fluxos sem `Stop` indicam falha. O original fica marcado em sua posição. A próxima tradução bem-sucedida remove o aviso.
+O limite é de 5 s para um rascunho e de 10 s por tentativa final. Em caso de tempo esgotado, falha de rede ou HTTP 5xx, a tradução final tem uma segunda tentativa após 250 ms. Respostas vazias ou fluxos sem `finish_reason: "stop"` indicam falha. O original fica marcado em sua posição. A próxima tradução bem-sucedida remove o aviso.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Verificação
 

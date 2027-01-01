@@ -21,7 +21,7 @@ node scripts/serve-website.mjs
 
 ## 테스트 및 배포
 
-로컬 테스트는 설치된 Chrome과 Playwright의 WebKit을 사용합니다. 언어 목록을 `src/types.ts`의 `LANGUAGES`와 대조하고 재생, 다운로드 12종, 키보드 포커스, 메타데이터, JavaScript가 꺼진 페이지를 확인합니다. 화면 너비는 320–1440px 범위이며 Axe는 390px과 1440px에서 실행합니다.
+로컬 테스트는 설치된 Chrome과 Playwright의 WebKit을 사용합니다. 언어 목록을 `src/types.ts`의 `LANGUAGES`와 대조하고 재생, 다운로드 17종, 키보드 포커스, 메타데이터, JavaScript가 꺼진 페이지를 확인합니다. 화면 너비는 320–1440px 범위이며 Axe는 390px과 1440px에서 실행합니다.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ npx prettier --check website/index.html website/styles.css website/site.js websi
 ## 사이트 리소스
 
 1200 × 630픽셀 미리 보기 이미지를 만들려면 `website-tests/social-card.html`을 편집하고 `node website-tests/render-social-card.mjs`를 실행합니다. `social-card-v3.png`의 이름을 바꾸면 템플릿과 테스트도 갱신합니다.
+
+데모 프로필을 사용해 앱 창만 캡처하세요. 자막 뒤에는 깔끔한 배경 이미지를 사용하세요. 스크린샷과 동영상에 바탕 화면, 다른 앱 또는 개인 정보가 보이지 않는지 확인하세요.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — Sound로 만든 14초 분량의 녹음입니다. 대사 시작 시간은 `site.js`에 있습니다.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Windows 데모 화면입니다. 자막 창에는 `?overlay=1`을 사용합니다.

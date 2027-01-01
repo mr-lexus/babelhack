@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 Attendez les tests de l’interface et les cinq compilations natives. Sous macOS, `codesign` vérifie l’intégrité et `lipo` l’architecture. La signature est ad hoc, sans notarisation Apple. Les paquets Windows sont dépourvus de signature Authenticode. Gardez les clés de signature hors de Git.
 
-Les scripts regroupent les paquets, vérifient les versions, les noms et les tailles, puis génèrent `SHA256SUMS.txt`. Le brouillon doit contenir exactement 12 paquets et le fichier de sommes de contrôle.
+Les scripts regroupent les paquets, vérifient les versions, les noms et les tailles, puis génèrent `SHA256SUMS.txt`. Le brouillon doit contenir exactement 17 paquets et le fichier de sommes de contrôle.
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 Vérifiez les notes, le commit testé et les résultats de l’intégration continue. Essayez l’installation et la démo sur le matériel disponible. Pour publier, remplacez `<version>` par le numéro de version.
 

@@ -2,6 +2,10 @@
 
 [← Documentação](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Agora há perfis separados para reconhecimento e tradução, com suporte a chaves e gateways próprios e a modelos locais para Whisper e llama.cpp. O idioma da interface, disponível em 14 idiomas, é salvo separadamente dos idiomas de fala e tradução.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Melhor tratamento de quedas de conexão, pesquisa no arquivo e novo ícone. Os perfis existentes são mantidos.

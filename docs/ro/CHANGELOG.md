@@ -2,6 +2,10 @@
 
 [← Documentație](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Am adăugat profiluri separate pentru recunoaștere și traducere, compatibilitate cu chei și gateway-uri proprii și modele locale pentru Whisper și llama.cpp. Limba interfeței se alege dintre 14 limbi și se salvează separat de limba vorbită și de cea a traducerii.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Gestionare îmbunătățită a întreruperilor de conexiune, căutare în arhivă și pictogramă nouă. Profilurile existente se păstrează.

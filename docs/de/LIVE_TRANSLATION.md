@@ -2,15 +2,17 @@
 
 [← Dokumentation](README.md)
 
-`is_final` bestätigt ein Sprachfragment. `speech_final` und `UtteranceEnd` allein schließen keinen Satz ab. Eine neue eigenständige Aussage oder 650 ms ohne Text bestätigen ein wahrscheinliches Satzende. Sonst beträgt die Wartezeit 1.800 ms. Ein offenes Zwischenergebnis blockiert den Timer. Abkürzungen und lange Pausen können die Heuristik täuschen.
+Die Verarbeitung beginnt nach etwa 480 ms Stille oder nach 10 s fortlaufender Sprache. SSE liefert den Text in Teilen, JSON als vollständige Antwort. Dauert die Verarbeitung des zweisekündigen Tests länger als zwei Sekunden, versuchen Sie ein kleineres Modell.
+
+**Deepgram** · `is_final` bestätigt ein Sprachfragment. `speech_final` und `UtteranceEnd` allein schließen keinen Satz ab. Eine neue eigenständige Aussage oder 650 ms ohne Text bestätigen ein wahrscheinliches Satzende. Sonst beträgt die Wartezeit 1.800 ms. Ein offenes Zwischenergebnis blockiert den Timer. Abkürzungen und lange Pausen können die Heuristik täuschen.
 
 Ab 72 Wörtern oder 600 Zeichen endet die Passage an einer bestätigten Paketgrenze. Bei Verbindungsabbruch wird der bestätigte Teil übersetzt und der unsichere Rest separat markiert.
 
-Entwürfe beginnen ab 3 Wörtern oder 16 Zeichen im Abstand von mindestens 750 ms. OpenAI erhält die Passage, den vorigen Kontext, das Glossar und gegebenenfalls den Entwurf. Korrekturen stoppen überholte Anfragen. Ein passender Entwurf kann als Endergebnis dienen. Ganze Wörter erscheinen etwa alle 80 ms. Die letzten zwei Wörter oder vier CJK-Zeichen bleiben zunächst verborgen. Ein geänderter Anfang erscheint erst mit der vollständigen Antwort.
+**SSE** · Entwürfe beginnen ab 3 Wörtern oder 16 Zeichen im Abstand von mindestens 750 ms. Der Übersetzungsdienst erhält die Passage, den vorigen Kontext, das Glossar und gegebenenfalls den Entwurf. Korrekturen stoppen überholte Anfragen. Ein passender Entwurf kann als Endergebnis dienen. Ganze Wörter erscheinen etwa alle 80 ms. Die letzten zwei Wörter oder vier CJK-Zeichen bleiben zunächst verborgen. Ein geänderter Anfang erscheint erst mit der vollständigen Antwort.
 
-Entwürfe haben 5 s, endgültige Übersetzungen 10 s pro Versuch. Bei Zeitüberschreitung, Netzwerkfehler oder HTTP 5xx folgt für die endgültige Übersetzung nach 250 ms ein weiterer Versuch. Leere Antworten und Streams ohne `Stop` gelten als Fehler. Das markierte Original bleibt an seiner Stelle. Die nächste erfolgreiche Übersetzung hebt die Warnung auf.
+Entwürfe haben 5 s, endgültige Übersetzungen 10 s pro Versuch. Bei Zeitüberschreitung, Netzwerkfehler oder HTTP 5xx folgt für die endgültige Übersetzung nach 250 ms ein weiterer Versuch. Leere Antworten und Streams ohne `finish_reason: "stop"` gelten als Fehler. Das markierte Original bleibt an seiner Stelle. Die nächste erfolgreiche Übersetzung hebt die Warnung auf.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Prüfung
 

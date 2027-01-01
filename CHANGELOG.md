@@ -1,6 +1,6 @@
 # История изменений · Changelog
 
-[GitHub Releases](https://github.com/mr-lexus/babelhack/releases) · [v0.8.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.8.0) · [v0.7.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.7.0)
+[GitHub Releases](https://github.com/mr-lexus/babelhack/releases) · [v0.9.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.9.0) · [v0.8.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.8.0) · [v0.7.0](https://github.com/mr-lexus/babelhack/releases/tag/v0.7.0)
 
 - [Русский — История изменений](docs/ru/CHANGELOG.md)
 - [English — Changelog](docs/en/CHANGELOG.md)

@@ -21,7 +21,7 @@ De demo speelt een lokale Engelse opname af zonder audio op te nemen of vertaal-
 
 ## Tests en publicatie
 
-De lokale tests gebruiken de geïnstalleerde Chrome en WebKit van Playwright. Ze vergelijken de talen met `LANGUAGES` in `src/types.ts` en controleren het afspelen, alle 12 downloads, de toetsenbordfocus, metadata en pagina’s zonder JavaScript. De schermbreedtes lopen van 320 tot 1440 px. Axe draait bij 390 en 1440 px.
+De lokale tests gebruiken de geïnstalleerde Chrome en WebKit van Playwright. Ze vergelijken de talen met `LANGUAGES` in `src/types.ts` en controleren het afspelen, alle 17 downloads, de toetsenbordfocus, metadata en pagina’s zonder JavaScript. De schermbreedtes lopen van 320 tot 1440 px. Axe draait bij 390 en 1440 px.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ Controleer na [publicatie van de desktopversie](RELEASING.md) de pakketten, `SHA
 ## Websitebestanden
 
 Bewerk voor de voorvertoning van 1200 × 630 pixels `website-tests/social-card.html` en voer `node website-tests/render-social-card.mjs` uit. Werk de sjabloon en tests bij als je `social-card-v3.png` hernoemt.
+
+Leg alleen het appvenster met een demoprofiel vast. Gebruik een neutrale achtergrond voor de ondertitels. Zorg dat het bureaublad, andere apps en persoonlijke gegevens buiten beeld blijven in schermafbeeldingen en video's.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — Opname van 14 seconden, gemaakt met Sound. De starttijden staan in `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Schermafbeeldingen van de Windows-demo. Gebruik `?overlay=1` voor het ondertitelvenster.

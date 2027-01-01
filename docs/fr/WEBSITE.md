@@ -21,7 +21,7 @@ La démo lit un enregistrement local en anglais sans capture audio ni API de tra
 
 ## Vérifications et déploiement
 
-Les tests locaux utilisent Chrome installé et WebKit de Playwright. Ils comparent les langues à `LANGUAGES` dans `src/types.ts` et vérifient la lecture, les 12 téléchargements, le focus clavier, les métadonnées et les pages sans JavaScript. Les largeurs vont de 320 à 1440 px. Axe analyse les pages à 390 et 1440 px.
+Les tests locaux utilisent Chrome installé et WebKit de Playwright. Ils comparent les langues à `LANGUAGES` dans `src/types.ts` et vérifient la lecture, les 17 téléchargements, le focus clavier, les métadonnées et les pages sans JavaScript. Les largeurs vont de 320 à 1440 px. Axe analyse les pages à 390 et 1440 px.
 
 ```sh
 npx playwright install chromium webkit
@@ -36,6 +36,8 @@ Après la [publication de l’application](RELEASING.md), vérifiez les paquets,
 ## Ressources du site
 
 Pour l’aperçu de 1200 × 630 pixels, modifiez `website-tests/social-card.html` et exécutez `node website-tests/render-social-card.mjs`. Si vous renommez `social-card-v3.png`, actualisez le modèle et les tests.
+
+Capturez uniquement la fenêtre de l’application avec un profil de démonstration. Placez les sous-titres sur un fond neutre. Vérifiez que le bureau, les autres applications et les données personnelles sont absents des captures et des vidéos.
 
 - [ocean.mp3](../../website/assets/ocean.mp3) — Enregistrement de 14 secondes créé avec Sound. Les repères temporels sont dans `site.js`.
 - [app-overlay.png](../../website/assets/app-overlay.png), [app-session.png](../../website/assets/app-session.png), [app-settings.png](../../website/assets/app-settings.png) — Captures de la démo sous Windows. Utilisez `?overlay=1` pour la fenêtre de sous-titres.

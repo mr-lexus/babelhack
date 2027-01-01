@@ -1,10 +1,16 @@
-use crate::{runtime::Runtime, transcript::SourceSnapshot, translate};
+use crate::{
+    providers::{Connection, ResponseMode},
+    runtime::Runtime,
+    transcript::SourceSnapshot,
+    translate,
+};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::{mpsc, watch};
 
 pub struct Job {
     pub id: u64,
     pub snapshot: SourceSnapshot,
+    pub speech_end: Option<std::time::Instant>,
 }
 
 pub enum Work {
@@ -17,11 +23,20 @@ pub enum Work {
 async fn drive<F, Fut>(
     mut rx: mpsc::Receiver<Job>,
     mut previews: watch::Receiver<Option<SourceSnapshot>>,
+    mode: ResponseMode,
     mut process: F,
 ) where
     F: FnMut(Work) -> Fut,
     Fut: Future<Output = ()>,
 {
+    // A non-streaming translator only receives confirmed speech. Interim
+    // recognition is still visible locally without spending extra requests.
+    if mode == ResponseMode::Full {
+        while let Some(job) = rx.recv().await {
+            process(Work::Final(job)).await;
+        }
+        return;
+    }
     let mut pending = None;
     let mut last_preview = None;
     let mut next_preview = tokio::time::Instant::now();
@@ -93,22 +108,34 @@ fn same_source(a: &SourceSnapshot, b: &SourceSnapshot) -> bool {
 }
 
 pub async fn run(
-    rx: mpsc::Receiver<Job>,
+    mut rx: mpsc::Receiver<Job>,
     previews: watch::Receiver<Option<SourceSnapshot>>,
-    key: String,
+    connection: Connection,
     rt: Arc<Runtime>,
 ) {
-    // Reuse the HTTPS connection across short clauses.
-    let client = translate::client(key);
+    // Keep a single client and destination for the lifetime of the session.
+    let local = connection.profile.is_local();
+    let mode = connection.profile.response_mode;
+    let client = match translate::Client::new(connection) {
+        Ok(client) => client,
+        Err(error) => {
+            let message = translation_error(error);
+            rt.update(|v| v.message = Some(message.clone()));
+            while let Some(job) = rx.recv().await {
+                rt.complete(job.id, Err(message.clone()));
+            }
+            return;
+        }
+    };
     let cache = std::sync::Mutex::new(None::<(SourceSnapshot, String)>);
-    drive(rx, previews, |work| {
+    drive(rx, previews, mode, |work| {
         let rt = &rt;
         let client = &client;
         let cache = &cache;
         async move {
-            let (id, snapshot) = match work {
-                Work::Final(job) => (Some(job.id), job.snapshot),
-                Work::Preview(s) => (None, s),
+            let (id, snapshot, speech_end) = match work {
+                Work::Final(job) => (Some(job.id), job.snapshot, job.speech_end),
+                Work::Preview(s) => (None, s, None),
             };
             if let Some(id) = id {
                 let cached = cache.lock().unwrap().take();
@@ -117,14 +144,20 @@ pub async fn run(
                     return;
                 }
             }
-            let result = request_with_retry(id.is_some(), || {
-                translate::translate(&snapshot, client, rt, id.is_none())
+            let first = std::sync::OnceLock::new();
+            let result = request_with_retry(id.is_some(), local, || {
+                translate::translate(&snapshot, client, rt, id.is_none(), &first)
             })
             .await
             // Provider error bodies can include private request data. Persist
             // only our own context and the HTTP status, never the source chain.
             .map_err(translation_error);
             if let Some(id) = id {
+                if let (Some(end), Ok(_)) = (speech_end, &result) {
+                    let done = std::time::Instant::now();
+                    rt.metrics
+                        .translated(end, first.get().copied().unwrap_or(done), done);
+                }
                 rt.complete(id, result);
             } else if let Ok(text) = result {
                 *cache.lock().unwrap() = Some((snapshot, text));
@@ -137,26 +170,29 @@ pub async fn run(
 }
 
 fn translation_error(error: anyhow::Error) -> String {
-    use async_openai::error::OpenAIError;
-    if let Some(OpenAIError::ApiError(api)) = error.downcast_ref::<OpenAIError>() {
-        return format!(
-            "OpenAI: ошибка HTTP {}. Проверьте ключ, модель и баланс.",
-            api.status_code.as_u16()
-        );
-    }
     error.to_string()
 }
 
 // One bounded retry for transient failures, never an unbounded SDK retry loop
 // holding the FIFO. Dropping this future cancels both the request and retry.
-async fn request_with_retry<F, Fut>(final_request: bool, mut request: F) -> anyhow::Result<String>
+async fn request_with_retry<F, Fut>(
+    final_request: bool,
+    local: bool,
+    mut request: F,
+) -> anyhow::Result<String>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = anyhow::Result<String>>,
 {
     for attempt in 0..2 {
         let result = match tokio::time::timeout(
-            Duration::from_secs(if final_request { 10 } else { 5 }),
+            Duration::from_secs(if !final_request {
+                5
+            } else if local {
+                45
+            } else {
+                10
+            }),
             request(),
         )
         .await
@@ -183,7 +219,7 @@ where
     Fut: Future<Output = ()>,
 {
     let (_tx, previews) = watch::channel(None);
-    drive(rx, previews, |work| {
+    drive(rx, previews, ResponseMode::Stream, |work| {
         process(match work {
             Work::Final(j) => j,
             _ => unreachable!(),
@@ -202,6 +238,7 @@ mod tests {
     fn job(id: u64) -> Job {
         Job {
             id,
+            speech_end: None,
             snapshot: SourceSnapshot {
                 committed: String::new(),
                 current: "Repeated sentence.".into(),
@@ -217,10 +254,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn full_mode_never_sends_speculative_translation_requests() {
+        let (tx, rx) = mpsc::channel(2);
+        let mut draft = job(1).snapshot;
+        draft.is_final = false;
+        let (_updates, previews) = watch::channel(Some(draft));
+        let (events, mut seen) = mpsc::channel(2);
+        let worker = tokio::spawn(drive(rx, previews, ResponseMode::Full, move |work| {
+            let events = events.clone();
+            async move {
+                let Work::Final(job) = work else {
+                    panic!("interim sent for translation")
+                };
+                events.send(job.id).await.unwrap();
+            }
+        }));
+        tokio::task::yield_now().await;
+        tx.send(job(1)).await.unwrap();
+        tx.send(job(2)).await.unwrap();
+        drop(tx);
+        worker.await.unwrap();
+        assert_eq!(seen.recv().await, Some(1));
+        assert_eq!(seen.recv().await, Some(2));
+        assert_eq!(seen.recv().await, None);
+    }
+
+    #[tokio::test]
     async fn transient_final_retries_once_but_preview_and_permanent_errors_do_not() {
         use std::sync::atomic::AtomicUsize;
         let calls = AtomicUsize::new(0);
-        let result = request_with_retry(true, || async {
+        let result = request_with_retry(true, false, || async {
             if calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 tokio::time::timeout(Duration::ZERO, std::future::pending::<()>()).await?;
             }
@@ -232,7 +295,7 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 2);
         for final_request in [false, true] {
             calls.store(0, Ordering::SeqCst);
-            let _ = request_with_retry(final_request, || async {
+            let _ = request_with_retry(final_request, false, || async {
                 calls.fetch_add(1, Ordering::SeqCst);
                 Err(anyhow::anyhow!("Invalid model"))
             })
@@ -240,7 +303,7 @@ mod tests {
             assert_eq!(calls.load(Ordering::SeqCst), 1);
         }
         calls.store(0, Ordering::SeqCst);
-        let _ = request_with_retry(false, || async {
+        let _ = request_with_retry(false, false, || async {
             calls.fetch_add(1, Ordering::SeqCst);
             tokio::time::timeout(Duration::ZERO, std::future::pending::<()>()).await?;
             Ok(String::new())
@@ -268,7 +331,7 @@ mod tests {
         let start = std::time::Instant::now();
         let worker = tokio::spawn(async move {
             let visible = Mutex::new(String::new());
-            drive(rx, preview_rx, |work| {
+            drive(rx, preview_rx, ResponseMode::Stream, |work| {
                 let cfg = &cfg;
                 let client = &client;
                 let metrics = &metrics;
@@ -280,7 +343,7 @@ mod tests {
                         Work::Final(j) => (Some(j.id), j.snapshot),
                     };
                     let hint = visible.lock().unwrap().clone();
-                    let result = request_with_retry(id.is_some(), || {
+                    let result = request_with_retry(id.is_some(), false, || {
                         translate::stream_translation_with_draft(
                             &snapshot,
                             client,
@@ -348,6 +411,7 @@ mod tests {
         let sealed_ms = start.elapsed().as_millis();
         tx.send(Job {
             id: 1,
+            speech_end: None,
             snapshot: source,
         })
         .await
@@ -400,7 +464,7 @@ mod tests {
         let first = first_visible.clone();
         let completed = finals.clone();
         let worker = tokio::spawn(async move {
-            drive(rx, preview_rx, |work| {
+            drive(rx, preview_rx, ResponseMode::Stream, |work| {
                 let client = &client;
                 let cfg = &cfg;
                 let metrics = &metrics;
@@ -452,6 +516,7 @@ mod tests {
         source.is_final = true;
         tx.send(Job {
             id: 1,
+            speech_end: None,
             snapshot: source,
         })
         .await
@@ -480,7 +545,7 @@ mod tests {
                 self.0.store(true, Ordering::SeqCst);
             }
         }
-        let worker = tokio::spawn(drive(rx, preview_rx, move |work| {
+        let worker = tokio::spawn(drive(rx, preview_rx, ResponseMode::Stream, move |work| {
             let seen = seen_tx.clone();
             let flag = flag.clone();
             async move {
@@ -530,7 +595,7 @@ mod tests {
         let gate = release.clone();
         let completed = Arc::new(AtomicBool::new(false));
         let flag = completed.clone();
-        let worker = tokio::spawn(drive(rx, preview_rx, move |work| {
+        let worker = tokio::spawn(drive(rx, preview_rx, ResponseMode::Stream, move |work| {
             let started = started_tx.clone();
             let gate = gate.clone();
             let flag = flag.clone();
@@ -568,7 +633,7 @@ mod tests {
         let (tx, rx) = mpsc::channel(2);
         let (preview_tx, preview_rx) = watch::channel(None);
         let (seen_tx, mut seen_rx) = mpsc::unbounded_channel();
-        let worker = tokio::spawn(drive(rx, preview_rx, move |work| {
+        let worker = tokio::spawn(drive(rx, preview_rx, ResponseMode::Stream, move |work| {
             let seen = seen_tx.clone();
             async move {
                 if let Work::Preview(s) = work {

@@ -1,12 +1,24 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DEFAULT_CONFIG, EMPTY_STATE } from "./types";
+import { DEFAULT_CONFIG, EMPTY_STATE, LANGUAGES } from "./types";
+import { translator } from "./i18n";
 import type { ConfigStatus, Entry, SessionRecord, SessionState } from "./types";
 
 export const desktop = isTauri();
 type Handler = (payload: unknown) => void;
 const handlers = new Map<string, Set<Handler>>();
 let previewConfig = { ...DEFAULT_CONFIG };
+// In the browser preview persist only the UI language, never keys or profiles.
+const languageKey = "babelhack.ui_language";
+if (!desktop) {
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (saved && Object.hasOwn(LANGUAGES, saved))
+      previewConfig.ui_language = saved;
+  } catch {
+    // Private browsing policies can prevent access to local storage.
+  }
+}
 let previewState = { ...EMPTY_STATE };
 let previewRecord: SessionRecord | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -68,7 +80,19 @@ export async function command<T = void>(
       break;
     case "set_config": {
       const a = args.args as { config: ConfigStatus };
-      previewConfig = { ...a.config, has_deepgram: false, has_openai: false };
+      if (a.config.ui_language !== previewConfig.ui_language)
+        localStorage.setItem(languageKey, a.config.ui_language);
+      // The preview has no access to the operating system credential store.
+      const { profiles, speech_profile_id, translation_profile_id } = a.config;
+      previewConfig = {
+        ...a.config,
+        ready: [speech_profile_id, translation_profile_id].every((id) =>
+          profiles.some((p) => p.id === id && p.auth === "none"),
+        ),
+        credential_status: Object.fromEntries(
+          profiles.map((p) => [p.id, p.auth === "none" ? "none" : "missing"]),
+        ),
+      };
       emit("config-changed", null);
       break;
     }
@@ -96,7 +120,8 @@ export async function command<T = void>(
         title:
           String(args.title ?? "")
             .trim()
-            .slice(0, 120) || "Знакомство с переводчиком",
+            .slice(0, 120) ||
+          translator(previewConfig.ui_language)("Знакомство с переводчиком"),
         started_at: now,
         ended_at: null,
         source_language: "en",
@@ -206,6 +231,11 @@ export async function command<T = void>(
     case "get_metrics": {
       const empty = { count: 0, min: 0, avg: 0, p50: 0, p95: 0, max: 0 };
       result = {
+        preparation_ms: null,
+        speech_to_first: empty,
+        speech_to_final: empty,
+        recognition: empty,
+        backlog: empty,
         ttft: empty,
         total: empty,
         last_ttft: null,

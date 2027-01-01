@@ -2,15 +2,17 @@
 
 [← Documentazione](README.md)
 
-`is_final` conferma un frammento di parlato. `speech_final` e `UtteranceEnd` da soli non chiudono una frase. Una nuova frase indipendente o 650 ms senza testo confermano una probabile fine. Negli altri casi si attendono 1.800 ms. Un risultato provvisorio in sospeso blocca il timer. Abbreviazioni e pause lunghe possono ingannare questa euristica.
+L’elaborazione inizia dopo circa 480 ms di silenzio o 10 s di parlato continuo. SSE invia il testo in più parti e JSON restituisce una risposta completa. Se la prova di due secondi dura più di due secondi, scegli un modello più piccolo.
+
+**Deepgram** · `is_final` conferma un frammento di parlato. `speech_final` e `UtteranceEnd` da soli non chiudono una frase. Una nuova frase indipendente o 650 ms senza testo confermano una probabile fine. Negli altri casi si attendono 1.800 ms. Un risultato provvisorio in sospeso blocca il timer. Abbreviazioni e pause lunghe possono ingannare questa euristica.
 
 Raggiunte 72 parole o 600 caratteri, il passaggio termina alla fine di un pacchetto confermato. Se cade la connessione, la parte confermata viene tradotta e il resto provvisorio riceve un avviso separato.
 
-Le bozze partono da 3 parole o 16 caratteri a intervalli di almeno 750 ms. OpenAI riceve il passaggio, il contesto precedente, il glossario e l’eventuale bozza pertinente. Una correzione annulla la richiesta obsoleta. Una bozza corrispondente può diventare definitiva. Le parole intere appaiono ogni 80 ms circa, tranne le ultime due parole o quattro caratteri CJK. Un inizio riscritto appare solo a risposta completa.
+**SSE** · Le bozze partono da 3 parole o 16 caratteri a intervalli di almeno 750 ms. Il traduttore riceve il passaggio, il contesto precedente, il glossario e l’eventuale bozza pertinente. Una correzione annulla la richiesta obsoleta. Una bozza corrispondente può diventare definitiva. Le parole intere appaiono ogni 80 ms circa, tranne le ultime due parole o quattro caratteri CJK. Un inizio riscritto appare solo a risposta completa.
 
-Una bozza ha 5 s, la traduzione definitiva 10 s per tentativo. In caso di timeout, errore di rete o HTTP 5xx, si riprova la traduzione definitiva una volta dopo 250 ms. Risposte vuote e flussi senza `Stop` indicano un errore. L’originale resta contrassegnato al suo posto. La successiva traduzione riuscita rimuove l’avviso.
+Una bozza ha 5 s, la traduzione definitiva 10 s per tentativo. In caso di timeout, errore di rete o HTTP 5xx, si riprova la traduzione definitiva una volta dopo 250 ms. Risposte vuote e flussi senza `finish_reason: "stop"` indicano un errore. L’originale resta contrassegnato al suo posto. La successiva traduzione riuscita rimuove l’avviso.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Verifica
 

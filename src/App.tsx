@@ -1,3 +1,4 @@
+import { useT, type Message } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { command, desktop, errorText, on } from "./api";
 import { duration, useSession } from "./hooks";
@@ -6,6 +7,7 @@ import { BrandMark } from "./BrandMark";
 import { version } from "../package.json";
 import { Icon } from "./Icon";
 import Settings from "./Settings";
+import { routePreview } from "./profiles";
 import { DEFAULT_PLATFORM, LANGUAGES } from "./types";
 import type {
   ConfigStatus,
@@ -16,7 +18,7 @@ import type {
 import { exportRecord } from "./export";
 
 type Page = "live" | "history" | "settings";
-const statusLabels: Record<string, string> = {
+const statusLabels: Record<string, Message> = {
   idle: "Готов к работе",
   connecting: "Подключение",
   listening: "Слушаю",
@@ -42,9 +44,12 @@ export default function App({
   config: ConfigStatus | null;
   configError: string;
 }) {
+  const t = useT();
   const { state, error: sessionError } = useSession();
   const [page, setPage] = useState<Page>("live");
   const [busy, setBusy] = useState(false);
+  const [startingRoute, setStartingRoute] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
@@ -61,7 +66,7 @@ export default function App({
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const settingsSaved = useCallback(() => setNotice("Настройки сохранены"), []);
   const platform = config?.platform ?? DEFAULT_PLATFORM;
-  const ready = !!config?.has_deepgram && !!config?.has_openai;
+  const ready = !!config?.ready;
   const recordId =
     page === "history" ? selected : page === "live" ? state.session_id : null;
   const record = loadedRecord?.id === recordId ? loadedRecord : null;
@@ -169,7 +174,28 @@ export default function App({
   }
   async function start(isDemo: boolean) {
     setPage("live");
-    await act("start_session", { title, demo: isDemo });
+    if (isDemo) return act("start_session", { title, demo: true });
+    if (!config) return;
+    setStartingRoute(routePreview(config, t));
+    setError("");
+    try {
+      await command("start_session", { title, demo: false });
+    } catch (e) {
+      if (errorText(e) === "Запуск отменён") setNotice(errorText(e));
+      else setError(errorText(e));
+    } finally {
+      setStartingRoute(null);
+    }
+  }
+  async function cancelStart() {
+    setCancelling(true);
+    try {
+      await command("stop_session");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setCancelling(false);
+    }
   }
   async function copy() {
     if (!record) return;
@@ -180,20 +206,20 @@ export default function App({
             (e) =>
               e.source +
               "\n" +
-              (e.translation || e.error || "Перевод ожидается"),
+              (e.translation || t.message(e.error) || t("Перевод ожидается")),
           )
           .join("\n\n"),
       );
       setNotice("Текст скопирован");
     } catch (e) {
-      setError("Не удалось скопировать: " + errorText(e));
+      setError(t("Не удалось скопировать: {0}", errorText(e)));
     }
   }
   async function download(format: string) {
     if (!record) return;
     setBusy(true);
     try {
-      const saved = await exportRecord(record, format);
+      const saved = await exportRecord(record, format, t);
       if (saved) setNotice("Экспорт сохранён");
     } catch (e) {
       setError(errorText(e));
@@ -220,10 +246,10 @@ export default function App({
       : sessions;
   const titleLabel =
     page === "live"
-      ? "Живой перевод"
+      ? t("Живой перевод")
       : page === "history"
-        ? "История сессий"
-        : "Настройки";
+        ? t("История сессий")
+        : t("Настройки");
 
   return (
     <div className="app-shell">
@@ -241,13 +267,13 @@ export default function App({
           </span>
           <span>Babel Hack</span>
         </a>
-        <div className="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-        <nav aria-label="Основная навигация">
+        <div className="nav-caption">{t("РАБОЧЕЕ ПРОСТРАНСТВО")}</div>
+        <nav aria-label={t("Основная навигация")}>
           {(
             [
-              ["live", "live", "Живой перевод"],
-              ["history", "history", "История сессий"],
-              ["settings", "settings", "Настройки"],
+              ["live", "live", t("Живой перевод")],
+              ["history", "history", t("История сессий")],
+              ["settings", "settings", t("Настройки")],
             ] as const
           ).map(([id, icon, label]) => (
             <button
@@ -269,30 +295,31 @@ export default function App({
           <div className="local-note">
             <Icon name="shield" size={19} />
             <div>
-              Ваша история — у вас<span>Хранится на этом компьютере</span>
+              {t("Ваша история — у вас")}
+              <span>{t("Хранится на этом компьютере")}</span>
             </div>
           </div>
           <div className="sidebar-version">
-            <span>DESKTOP · {platform.label.toUpperCase()}</span>
+            <span>{t.message(platform.label).toLocaleUpperCase(t.locale)}</span>
             <span>v{version}</span>
           </div>
         </div>
       </aside>
       <div className="workspace">
-        <nav className="mobile-nav" aria-label="Навигация на узком экране">
+        <nav className="mobile-nav" aria-label={t("Навигация на узком экране")}>
           {(["live", "history", "settings"] as const).map((p) => (
             <button key={p} onClick={() => setPage(p)}>
               {p === "live"
-                ? "Перевод"
+                ? t("Перевод")
                 : p === "history"
-                  ? "История"
-                  : "Настройки"}
+                  ? t("История")
+                  : t("Настройки")}
             </button>
           ))}
         </nav>
         <header className="topbar">
           <div className="breadcrumb">
-            Рабочее пространство <Icon name="chevron" size={13} />{" "}
+            {t("Рабочее пространство")} <Icon name="chevron" size={13} />{" "}
             <strong>{titleLabel}</strong>
           </div>
           <div
@@ -304,8 +331,10 @@ export default function App({
           >
             <i />
             {state.paused
-              ? "На паузе"
-              : (statusLabels[state.status] ?? state.status)}
+              ? t("На паузе")
+              : statusLabels[state.status]
+                ? t(statusLabels[state.status])
+                : state.status}
           </div>
         </header>
         <main>
@@ -313,18 +342,18 @@ export default function App({
             <div>
               <div className="eyebrow">
                 {page === "live"
-                  ? "ПОНИМАТЬ КАЖДОЕ СЛОВО"
+                  ? t("ПОНИМАТЬ КАЖДОЕ СЛОВО")
                   : page === "history"
-                    ? "НИЧЕГО НЕ ТЕРЯЕТСЯ"
-                    : "ВАШ РАБОЧИЙ РИТМ"}
+                    ? t("НИЧЕГО НЕ ТЕРЯЕТСЯ")
+                    : t("ВАШ РАБОЧИЙ РИТМ")}
               </div>
               <h1>{titleLabel}</h1>
               <p>
                 {page === "live"
-                  ? "Слушайте собеседника. Перевод всегда перед глазами."
+                  ? t("Слушайте собеседника. Перевод всегда перед глазами.")
                   : page === "history"
-                    ? "Возвращайтесь к важным фразам и сохраняйте разговоры."
-                    : "Подключения, языки и субтитры — всё в одном месте."}
+                    ? t("Возвращайтесь к важным фразам и сохраняйте разговоры.")
+                    : t("Подключения, языки и субтитры — всё в одном месте.")}
               </p>
             </div>
             {page === "live" && (
@@ -334,7 +363,7 @@ export default function App({
                 onClick={() => void act("toggle_overlay")}
               >
                 <Icon name="live" size={17} />
-                Окно субтитров
+                {t("Окно субтитров")}
                 {!platform.wayland && <kbd>{platform.overlay_shortcut}</kbd>}
               </button>
             )}
@@ -343,17 +372,21 @@ export default function App({
             <div className="banner subtle">
               <Icon name="info" size={18} />
               <span>
-                Предпросмотр в браузере. Демо работает без ключей; системный
-                звук и сохранение настроек доступны в настольном приложении.
+                {t(
+                  "Предпросмотр в браузере. Демо работает без ключей. В настольном приложении доступен системный звук и сохраняются все настройки.",
+                )}
               </span>
             </div>
           )}
           {displayedError && (
             <div className="banner error" role="alert">
               <Icon name="info" size={18} />
-              <span>{displayedError}</span>
+              <span>{t.message(displayedError)}</span>
               {error && (
-                <button aria-label="Скрыть ошибку" onClick={() => setError("")}>
+                <button
+                  aria-label={t("Скрыть ошибку")}
+                  onClick={() => setError("")}
+                >
                   <Icon name="close" size={16} />
                 </button>
               )}
@@ -367,14 +400,14 @@ export default function App({
               role="status"
             >
               <Icon name="info" size={18} />
-              <span>{state.message}</span>
+              <span>{t.message(state.message)}</span>
             </div>
           )}
           <div hidden={page !== "settings"}>
             {config && (
               <Settings
                 config={config}
-                active={active}
+                active={active || startingRoute !== null || cancelling}
                 onSaved={settingsSaved}
               />
             )}
@@ -387,17 +420,19 @@ export default function App({
                     <Icon name="globe" size={24} />
                   </div>
                   <div>
-                    <strong>Начнём с подключения</strong>
+                    <strong>{t("Начнём с подключения")}</strong>
                     <p>
-                      Добавьте ключи Deepgram и OpenAI — или сначала попробуйте
-                      демо.
+                      {t.message(config?.credential_error) ||
+                        t(
+                          "Укажите свои API-ключи или выберите локальные модели для распознавания и перевода.",
+                        )}
                     </p>
                   </div>
                   <button
                     className="button secondary"
                     onClick={() => setPage("settings")}
                   >
-                    Настроить
+                    {t("Настроить")}
                     <Icon name="arrow" size={16} />
                   </button>
                 </section>
@@ -405,13 +440,13 @@ export default function App({
               <section className="session-panel">
                 <div className="session-options">
                   <label className="session-name">
-                    НАЗВАНИЕ СЕССИИ
+                    {t("НАЗВАНИЕ СЕССИИ")}
                     <input
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       maxLength={120}
-                      placeholder="Например, интервью с командой"
-                      disabled={active}
+                      placeholder={t("Например, интервью с командой")}
+                      disabled={active || startingRoute !== null}
                     />
                   </label>
                   <div className="language-pair">
@@ -419,18 +454,18 @@ export default function App({
                       <Icon name="globe" size={20} />
                     </span>
                     <div>
-                      <small>ЯЗЫК РЕЧИ</small>
+                      <small>{t("ЯЗЫК РЕЧИ")}</small>
                       <strong>{LANGUAGES[sourceLanguage]}</strong>
                     </div>
                     <Icon name="arrow" size={18} />
                     <div>
-                      <small>ПЕРЕВОД</small>
+                      <small>{t("ПЕРЕВОД")}</small>
                       <strong>{LANGUAGES[targetLanguage]}</strong>
                     </div>
                     <button
                       className="icon-button"
-                      title="Изменить языки"
-                      aria-label="Изменить языки"
+                      title={t("Изменить языки")}
+                      aria-label={t("Изменить языки")}
                       disabled={active}
                       onClick={() => setPage("settings")}
                     >
@@ -438,14 +473,24 @@ export default function App({
                     </button>
                   </div>
                 </div>
+                {config && !(active && demo) && (
+                  <div className="session-route">
+                    <Icon name="shield" size={15} />
+                    <span className="route-text">
+                      {active
+                        ? t.message(state.route)
+                        : (startingRoute ?? routePreview(config, t))}
+                    </span>
+                  </div>
+                )}
                 <div className="session-control">
                   <div className="audio-info">
                     <Icon name="volume" size={19} />
                     <div>
                       <strong>
                         {demo && active
-                          ? "Демонстрационная сессия"
-                          : "Системный звук"}
+                          ? t("Демонстрационная сессия")
+                          : t("Системный звук")}
                       </strong>
                       <span
                         title={
@@ -455,16 +500,16 @@ export default function App({
                         }
                       >
                         {demo && active
-                          ? "Пример EN → RU · без API-запросов"
+                          ? t("Пример EN → RU · без API-запросов")
                           : config?.audio_device_name ||
                             config?.audio_device ||
-                            "Устройство воспроизведения по умолчанию"}
+                            t("Устройство воспроизведения по умолчанию")}
                       </span>
                     </div>
                   </div>
                   <div
                     className="audio-meter"
-                    aria-label="Уровень звука"
+                    aria-label={t("Уровень звука")}
                     role="meter"
                     aria-valuenow={Math.round(state.audio_level * 100)}
                     aria-valuemin={0}
@@ -484,7 +529,21 @@ export default function App({
                     ))}
                   </div>
                   <div className="control-buttons">
-                    {active ? (
+                    {startingRoute !== null || cancelling ? (
+                      <>
+                        <span className="connection-summary" role="status">
+                          {t("Подключение…")}
+                        </span>
+                        <button
+                          className="button stop"
+                          disabled={cancelling}
+                          onClick={() => void cancelStart()}
+                        >
+                          <Icon name="stop" size={16} />
+                          {cancelling ? t("Отмена…") : t("Отменить запуск")}
+                        </button>
+                      </>
+                    ) : active ? (
                       <>
                         {!demoComplete && state.started_at !== null && (
                           <SessionTimer startedAt={state.started_at} />
@@ -504,7 +563,7 @@ export default function App({
                             name={state.paused ? "play" : "pause"}
                             size={16}
                           />
-                          {state.paused ? "Продолжить" : "Пауза"}
+                          {state.paused ? t("Продолжить") : t("Пауза")}
                         </button>
                         <button
                           className="button stop"
@@ -512,7 +571,7 @@ export default function App({
                           onClick={() => void act("stop_session")}
                         >
                           <Icon name="stop" size={16} />
-                          {busy ? "Подождите…" : "Завершить"}
+                          {busy ? t("Подождите…") : t("Завершить")}
                         </button>
                       </>
                     ) : (
@@ -523,7 +582,7 @@ export default function App({
                           onClick={() => void start(true)}
                         >
                           <Icon name="play" size={16} />
-                          Демо
+                          {t("Демо")}
                         </button>
                         <button
                           className="button primary"
@@ -531,7 +590,7 @@ export default function App({
                           onClick={() => void start(false)}
                         >
                           <Icon name="play" size={17} />
-                          {busy ? "Подключение…" : "Начать перевод"}
+                          {t("Начать перевод")}
                         </button>
                       </>
                     )}
@@ -548,29 +607,31 @@ export default function App({
                           : sourceLanguage
                         ).toUpperCase()}
                       </span>
-                      Речь собеседника
+                      {t("Речь собеседника")}
                     </span>
                     {active && !state.paused && !demoComplete && (
-                      <span className="tiny-live">LIVE</span>
+                      <span className="tiny-live">{t("Слушаю")}</span>
                     )}
                   </div>
                   <p className={state.source ? "" : "placeholder"}>
                     {state.source ||
                       (demoComplete
-                        ? "Все фразы демо показаны"
+                        ? t("Все фразы демо показаны")
                         : state.paused
-                          ? "Захват звука на паузе"
+                          ? t("Захват звука на паузе")
                           : active
-                            ? "Ожидаю речь собеседника…"
-                            : "Здесь появится распознанная речь")}
+                            ? t("Ожидаю речь собеседника…")
+                            : t("Здесь появится распознанная речь"))}
                   </p>
                   <div className="card-foot">
                     <Icon name="wave" size={15} />
                     {demo && state.session_id
-                      ? "Демонстрация без захвата звука"
+                      ? t("Демонстрация без захвата звука")
                       : active
-                        ? "Распознавание в реальном времени"
-                        : "Аудио из Zoom, Teams, браузера и других приложений"}
+                        ? t("Распознавание системного звука")
+                        : t(
+                            "Аудио из Zoom, Teams, браузера и других приложений",
+                          )}
                   </div>
                 </div>
                 <div className="live-card translated-card">
@@ -585,8 +646,8 @@ export default function App({
                         ).toUpperCase()}
                       </span>
                       {untranslated
-                        ? "Оригинал · перевод недоступен"
-                        : "Перевод"}
+                        ? t("Оригинал · перевод недоступен")
+                        : t("Перевод")}
                     </span>
                     {!untranslated && (
                       <span className="translated-label">
@@ -598,15 +659,15 @@ export default function App({
                     {state.current ||
                       lastCue?.text ||
                       (active
-                        ? "Перевод появится после первой фразы…"
-                        : "Смысл разговора — на вашем языке")}
+                        ? t("Перевод появится после первой фразы…")
+                        : t("Смысл разговора — на вашем языке"))}
                     {state.current && <span className="typing-cursor" />}
                   </p>
                   <div className="card-foot">
                     <Icon name="check" size={15} />
                     {state.pending > 0
-                      ? "Фраз в обработке: " + state.pending
-                      : "Законченные фразы сохраняются в ленте ниже"}
+                      ? t("Фраз в обработке: {0}", state.pending)
+                      : t("Законченные фразы сохраняются в ленте ниже")}
                   </div>
                 </div>
               </section>
@@ -617,8 +678,8 @@ export default function App({
               <div className="search">
                 <Icon name="search" size={17} />
                 <input
-                  aria-label="Найти сессию"
-                  placeholder="Найти сессию по названию…"
+                  aria-label={t("Найти сессию")}
+                  placeholder={t("Найти сессию по названию…")}
                   value={historyQuery}
                   onChange={(e) => setHistoryQuery(e.target.value)}
                 />
@@ -628,22 +689,24 @@ export default function App({
                   <span className="empty-icon">
                     <Icon name="history" size={30} />
                   </span>
-                  <h3>Здесь будут ваши разговоры</h3>
+                  <h3>{t("Здесь будут ваши разговоры")}</h3>
                   <p>
-                    Завершённые сессии сохраняются автоматически,
-                    <br />
-                    если история включена в настройках.
+                    {t(
+                      "Завершённые сессии сохраняются автоматически, если история включена в настройках.",
+                    )}
                   </p>
                   <button
                     className="button secondary"
                     onClick={() => setPage("live")}
                   >
-                    Перейти к переводу
+                    {t("Перейти к переводу")}
                     <Icon name="arrow" size={16} />
                   </button>
                 </div>
               ) : matches.length === 0 ? (
-                <div className="no-results">Сессий с таким названием нет.</div>
+                <div className="no-results">
+                  {t("Сессий с таким названием нет.")}
+                </div>
               ) : (
                 <div className="session-list">
                   {matches.map((s) => (
@@ -660,13 +723,13 @@ export default function App({
                         <span>
                           <strong>{s.title}</strong>
                           <small>
-                            {new Date(s.started_at).toLocaleString("ru-RU", {
+                            {new Date(s.started_at).toLocaleString(t.locale, {
                               day: "numeric",
                               month: "long",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}{" "}
-                            · Фраз: {s.entry_count}
+                            {t("· Фраз: {0}", s.entry_count)}
                           </small>
                         </span>
                         <span className="row-languages">
@@ -677,7 +740,7 @@ export default function App({
                       </button>
                       <button
                         className="icon-button"
-                        aria-label={"Удалить сессию " + s.title}
+                        aria-label={t("Удалить сессию {0}", s.title)}
                         disabled={active && state.session_id === s.id}
                         onClick={() => {
                           setDeleteId(s.id);
@@ -698,7 +761,7 @@ export default function App({
                 <div className="section-title">
                   <Icon name="history" size={18} />
                   <h2>
-                    {page === "history" ? record?.title : "Лента разговора"}
+                    {page === "history" ? record?.title : t("Лента разговора")}
                   </h2>
                   <span className="count">{record?.entries.length ?? 0}</span>
                 </div>
@@ -710,12 +773,12 @@ export default function App({
                         checked={autoScroll}
                         onChange={(e) => setAutoScroll(e.target.checked)}
                       />
-                      Автопрокрутка
+                      {t("Автопрокрутка")}
                     </label>
                   )}
                   <button
                     className="icon-button"
-                    aria-label="Копировать разговор"
+                    aria-label={t("Копировать разговор")}
                     disabled={!record?.entries.length}
                     onClick={() => void copy()}
                   >
@@ -729,7 +792,7 @@ export default function App({
                       }}
                     >
                       <Icon name="download" size={17} />
-                      <span>Экспорт</span>
+                      <span>{t("Экспорт")}</span>
                     </summary>
                     <div>
                       {["txt", "md", "json"].map((f) => (
@@ -758,12 +821,18 @@ export default function App({
                     ))}
                   </div>
                   <h3>
-                    {active ? "Разговор начинается" : "Место для важных слов"}
+                    {active
+                      ? t("Разговор начинается")
+                      : t("Место для важных слов")}
                   </h3>
                   <p>
                     {active
-                      ? "Включите звук на выбранном устройстве. Готовые фразы появятся здесь."
-                      : "Начните перевод или запустите демо,\nчтобы увидеть, как всё работает."}
+                      ? t(
+                          "Включите звук на выбранном устройстве. Готовые фразы появятся здесь.",
+                        )
+                      : t(
+                          "Начните перевод или запустите демо,\nчтобы увидеть, как всё работает.",
+                        )}
                   </p>
                   {!active && (
                     <button
@@ -771,7 +840,7 @@ export default function App({
                       disabled={busy || !config}
                       onClick={() => void start(true)}
                     >
-                      Попробовать демо
+                      {t("Попробовать демо")}
                       <Icon name="arrow" size={16} />
                     </button>
                   )}
@@ -788,22 +857,18 @@ export default function App({
                 <span>
                   <Icon name="shield" size={14} />
                   {page === "history"
-                    ? "История сохранена на этом компьютере"
+                    ? t("История сохранена на этом компьютере")
                     : demo
-                      ? "Демо не сохраняется на диск"
+                      ? t("Демо не сохраняется на диск")
                       : (
                             state.session_id
                               ? state.save_history
                               : config?.save_history
                           )
-                        ? "История сохраняется локально"
-                        : "Сохранение истории выключено"}
+                        ? t("История сохраняется локально")
+                        : t("Сохранение истории выключено")}
                 </span>
-                <span>
-                  {page === "live" && active && !demo
-                    ? "Аудио → Deepgram · Текст → OpenAI"
-                    : "Аудиозапись на диск не ведётся"}
-                </span>
+                <span>{t("Аудиозапись на диск не ведётся")}</span>
               </div>
             </section>
           )}
@@ -814,39 +879,83 @@ export default function App({
                 onClick={() => setDiagnostics((v) => !v)}
               >
                 <Icon name="info" size={15} />
-                {diagnostics ? "Скрыть диагностику" : "Диагностика подключения"}
+                {diagnostics
+                  ? t("Скрыть диагностику")
+                  : t("Диагностика подключения")}
                 <Icon name="chevron" size={13} />
               </button>
               {diagnostics && (
                 <section className="diagnostics">
                   <div>
-                    <small>ПЕРВЫЙ ТОКЕН</small>
+                    <small>{t("ПЕРВЫЙ ТОКЕН")}</small>
                     <strong>
                       {metrics?.last_ttft == null
                         ? "—"
-                        : Math.round(metrics.last_ttft) + " мс"}
+                        : t("{0} мс", Math.round(metrics.last_ttft))}
                     </strong>
                   </div>
                   <div>
-                    <small>ПЕРЕВОД · P95</small>
+                    <small>{t("ПЕРЕВОД · P95")}</small>
                     <strong>
                       {metrics?.total.count
-                        ? Math.round(metrics.total.p95) + " мс"
+                        ? t("{0} мс", Math.round(metrics.total.p95))
                         : "—"}
                     </strong>
                   </div>
                   <div>
-                    <small>ОЧЕРЕДЬ ФРАЗ</small>
+                    <small>{t("ОЧЕРЕДЬ ФРАЗ")}</small>
                     <strong>{state.pending}</strong>
                   </div>
                   <div>
-                    <small>ПОТЕРЯНО АУДИОПАКЕТОВ</small>
+                    <small>{t("ПОТЕРЯНО АУДИОПАКЕТОВ")}</small>
                     <strong>{state.dropped_chunks}</strong>
                   </div>
+                  {metrics?.preparation_ms != null && (
+                    <div>
+                      <small>{t("ЗАПУСК МОДЕЛЕЙ")}</small>
+                      <strong>
+                        {t("{0} мс", Math.round(metrics.preparation_ms))}
+                      </strong>
+                    </div>
+                  )}
+                  {!!metrics?.recognition.count && (
+                    <>
+                      <div>
+                        <small>{t("РАСПОЗНАВАНИЕ · P95")}</small>
+                        <strong>
+                          {t("{0} мс", Math.round(metrics.recognition.p95))}
+                        </strong>
+                      </div>
+                      <div>
+                        <small>{t("ОЖИДАНИЕ АУДИО · P95")}</small>
+                        <strong>
+                          {metrics.backlog.count
+                            ? t("{0} мс", Math.round(metrics.backlog.p95))
+                            : "—"}
+                        </strong>
+                      </div>
+                    </>
+                  )}
+                  {!!metrics?.speech_to_final.count && (
+                    <>
+                      <div>
+                        <small>{t("ОТ КОНЦА РЕЧИ ДО ПЕРВЫХ СЛОВ · P95")}</small>
+                        <strong>
+                          {t("{0} мс", Math.round(metrics.speech_to_first.p95))}
+                        </strong>
+                      </div>
+                      <div>
+                        <small>{t("ОТ КОНЦА РЕЧИ ДО ПЕРЕВОДА · P95")}</small>
+                        <strong>
+                          {t("{0} мс", Math.round(metrics.speech_to_final.p95))}
+                        </strong>
+                      </div>
+                    </>
+                  )}
                   <p>
-                    При отсутствии речи проверьте выбранное устройство
-                    воспроизведения и громкость приложения. Пауза останавливает
-                    захват; уже распознанные фразы могут завершить перевод.
+                    {t(
+                      "При отсутствии речи проверьте выбранное устройство воспроизведения и громкость приложения. Пауза останавливает захват; уже распознанные фразы могут завершить перевод.",
+                    )}
                   </p>
                 </section>
               )}
@@ -854,14 +963,14 @@ export default function App({
           )}
           <footer className="page-footer">
             <span>Babel Hack</span>
-            <span>Меньше языковых барьеров. Больше понимания.</span>
+            <span>{t("Меньше языковых барьеров. Больше понимания.")}</span>
           </footer>
         </main>
       </div>
       {notice && (
         <div className="toast" role="status">
           <Icon name="check" size={18} />
-          {notice}
+          {t.message(notice)}
         </div>
       )}
       <dialog
@@ -873,10 +982,11 @@ export default function App({
           if (busy) event.preventDefault();
         }}
       >
-        <h2 id="delete-title">Удалить эту сессию?</h2>
+        <h2 id="delete-title">{t("Удалить эту сессию?")}</h2>
         <p>
-          Локальная история этого разговора будет удалена. Экспортированные
-          файлы сохранятся.
+          {t(
+            "Локальная история этого разговора будет удалена. Экспортированные файлы сохранятся.",
+          )}
         </p>
         <div>
           <button
@@ -884,7 +994,7 @@ export default function App({
             disabled={busy}
             onClick={() => deleteDialog.current?.close()}
           >
-            Отмена
+            {t("Отмена")}
           </button>
           <button
             className="button stop"
@@ -908,7 +1018,7 @@ export default function App({
               }
             }}
           >
-            Удалить
+            {t("Удалить")}
           </button>
         </div>
       </dialog>

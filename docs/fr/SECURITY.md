@@ -8,19 +8,21 @@ Indiquez la version, les étapes de reproduction et les conséquences possibles.
 
 ## Qu’entend Babel Hack ?
 
-Tout le son de la sortie choisie, notifications comprises. Impossible d’isoler une application. Le micro n’est pas utilisé. Deepgram reçoit le son via WebSocket et renvoie le texte au fil de la parole. OpenAI traduit chaque phrase en tenant compte des échanges précédents et de votre glossaire.
+Tout le son de la sortie choisie, notifications comprises. Impossible d’isoler une application. Le micro n’est pas utilisé.
+
+Le moteur de reconnaissance reçoit le son. En mode hybride avec reconnaissance locale, le service de traduction distant reçoit le texte, le contexte et le glossaire. Vérifiez les deux destinations. La clé est liée au profil, à l’adresse, au protocole et au mode d’authentification. Un serveur local peut aussi transmettre des données.
 
 ## Où sont stockées mes données ?
 
 L’application ne conserve pas le son. L’historique est stocké localement sans chiffrement. Vous pouvez désactiver son enregistrement. Les clés sont dans Credential Manager, Keychain ou Secret Service. L’historique est activé par défaut.
 
-La démo EN → RU ne fait aucun appel API et ne garde aucun historique. En direct, le traitement dépend de vos comptes chez les fournisseurs. Décochez **Сохранять историю на компьютере** avant de démarrer pour désactiver l’historique. Cliquez sur **Сохранить настройки** pour enregistrer. Supprimer une session laisse les fichiers exportés intacts.
+La démo EN → RU ne fait aucun appel API et ne garde aucun historique. En direct, le traitement dépend de vos comptes chez les fournisseurs. Décochez **Enregistrer l’historique sur cet ordinateur** avant de démarrer pour désactiver l’historique. Cliquez sur **Enregistrer les paramètres** pour enregistrer. Supprimer une session laisse les fichiers exportés intacts.
 
 ## Profil et mises à jour
 
 Quittez l’application via la zone de notification avant la mise à jour. Évitez de lancer deux versions avec le même profil. Les chemins et l’espace de noms des clés d’Interview Translator restent valides. Un chemin absolu dans `BABELHACK_DATA_DIR` ou l’ancienne variable `INTERVIEW_TRANSLATOR_DATA_DIR` change le dossier du profil. Le trousseau système reste le même.
 
-| Système d’exploitation | `config.json` · `sessions/` · `app.log` |
+| Système d’exploitation | `config.json` · `sessions/` · `app.log` · `models/` |
 | --- | --- |
 | Windows | `%APPDATA%\interview-translator` |
 | macOS | `~/Library/Application Support/interview-translator` |

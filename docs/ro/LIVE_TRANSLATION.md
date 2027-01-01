@@ -2,15 +2,17 @@
 
 [← Documentație](README.md)
 
-`is_final` confirmă un fragment de vorbire. Semnalele `speech_final` și `UtteranceEnd` singure nu încheie propoziția. O nouă propoziție independentă sau 650 ms fără text confirmă un sfârșit probabil. În celelalte cazuri se așteaptă 1.800 ms. Un rezultat provizoriu încă deschis blochează temporizatorul. Abrevierile și pauzele lungi pot induce erori.
+Procesarea începe după circa 480 ms de liniște sau 10 s de vorbire continuă. SSE trimite textul în părți, iar JSON oferă un răspuns complet. Dacă procesarea testului de două secunde durează mai mult de două secunde, încearcă un model mai mic.
+
+**Deepgram** · `is_final` confirmă un fragment de vorbire. Semnalele `speech_final` și `UtteranceEnd` singure nu încheie propoziția. O nouă propoziție independentă sau 650 ms fără text confirmă un sfârșit probabil. În celelalte cazuri se așteaptă 1.800 ms. Un rezultat provizoriu încă deschis blochează temporizatorul. Abrevierile și pauzele lungi pot induce erori.
 
 La 72 de cuvinte sau 600 de caractere, pasajul se încheie la limita unui pachet confirmat. La deconectare, partea confirmată merge la traducere, iar continuarea incertă primește un avertisment separat.
 
-Versiunile provizorii pornesc de la 3 cuvinte sau 16 caractere, la intervale de minimum 750 ms. OpenAI primește pasajul, contextul anterior, glosarul și versiunea provizorie relevantă. O corecție anulează cererea depășită. O versiune provizorie corespunzătoare poate deveni definitivă. Cuvintele întregi apar la aproximativ 80 ms, cu excepția ultimelor două cuvinte sau patru caractere CJK. Un început reformulat apare la finalizarea răspunsului.
+**SSE** · Versiunile provizorii pornesc de la 3 cuvinte sau 16 caractere, la intervale de minimum 750 ms. Traducătorul primește pasajul, contextul anterior, glosarul și versiunea provizorie relevantă. O corecție anulează cererea depășită. O versiune provizorie corespunzătoare poate deveni definitivă. Cuvintele întregi apar la aproximativ 80 ms, cu excepția ultimelor două cuvinte sau patru caractere CJK. Un început reformulat apare la finalizarea răspunsului.
 
-Versiunea provizorie are 5 s, iar traducerea finală 10 s pe încercare. La expirarea timpului, eroare de rețea sau HTTP 5xx, cererea finală se repetă o singură dată după 250 ms. Un răspuns gol sau un flux fără `Stop` indică o eroare. Originalul rămâne marcat la locul său. Următoarea traducere reușită elimină avertismentul.
+Versiunea provizorie are 5 s, iar traducerea finală 10 s pe încercare. La expirarea timpului, eroare de rețea sau HTTP 5xx, cererea finală se repetă o singură dată după 250 ms. Un răspuns gol sau un flux fără `finish_reason: "stop"` indică o eroare. Originalul rămâne marcat la locul său. Următoarea traducere reușită elimină avertismentul.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Verificare
 

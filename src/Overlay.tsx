@@ -1,3 +1,4 @@
+import { useT } from "./i18n";
 import {
   memo,
   Profiler,
@@ -9,13 +10,13 @@ import {
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { command, desktop, errorText } from "./api";
-import { useConfig, useSessionSelector } from "./hooks";
-import { DEFAULT_CONFIG } from "./types";
+import { useSessionSelector } from "./hooks";
+import { DEFAULT_CONFIG, type ConfigStatus } from "./types";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icon";
 
-export default function Overlay() {
-  const { config } = useConfig();
+export default function Overlay({ config }: { config: ConfigStatus | null }) {
+  const t = useT();
   const cfg = config ?? DEFAULT_CONFIG;
   const body = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
@@ -90,7 +91,7 @@ export default function Overlay() {
           <OverlayStatus />
         </RenderProbe>
         <button
-          aria-label="Скрыть субтитры"
+          aria-label={t("Скрыть субтитры")}
           onClick={() =>
             void command("toggle_overlay").catch((e) => setError(errorText(e)))
           }
@@ -130,7 +131,7 @@ export default function Overlay() {
       </div>
       <button
         className="resize-grip"
-        aria-label="Изменить размер субтитров"
+        aria-label={t("Изменить размер субтитров")}
         onPointerDown={(e) => {
           e.preventDefault();
           if (desktop)
@@ -167,6 +168,7 @@ function RenderProbe({ name, children }: PropsWithChildren<{ name: string }>) {
 }
 
 const OverlayStatus = memo(function OverlayStatus() {
+  const t = useT();
   const active = useSessionSelector((s) => s.active);
   const paused = useSessionSelector((s) => s.paused);
   const status = useSessionSelector((s) => s.status);
@@ -184,14 +186,14 @@ const OverlayStatus = memo(function OverlayStatus() {
       </span>
       <span>
         {status === "demo_complete"
-          ? "Демо завершено"
+          ? t("Демо завершено")
           : paused
-            ? "Пауза"
+            ? t("Пауза")
             : status === "reconnecting"
-              ? "Переподключение"
+              ? t("Переподключение")
               : !active
-                ? "Ожидание"
-                : "LIVE"}
+                ? t("Ожидание")
+                : t("Слушаю")}
       </span>
     </>
   );
@@ -205,6 +207,7 @@ const Caption = memo(function Caption({
   text: string;
   untranslated?: boolean;
 }) {
+  const t = useT();
   return (
     <RenderProbe name={"cue-" + id}>
       <p
@@ -214,7 +217,7 @@ const Caption = memo(function Caption({
       >
         {untranslated && (
           <span className="caption-fallback-label">
-            Оригинал · перевод недоступен
+            {t("Оригинал · перевод недоступен")}
           </span>
         )}
         {text}
@@ -243,6 +246,7 @@ const CaptionHistory = memo(function CaptionHistory({
   );
 });
 const LiveCaption = memo(function LiveCaption() {
+  const t = useT();
   const text = useSessionSelector((s) => s.current);
   const provisional = useSessionSelector((s) => s.provisional);
   const empty = useSessionSelector((s) => !s.cues.length);
@@ -257,13 +261,13 @@ const LiveCaption = memo(function LiveCaption() {
           </p>
           <span className="caption-label">
             {provisional
-              ? "Фраза продолжается · перевод уточняется"
-              : "Перевод"}
+              ? t("Фраза продолжается · перевод уточняется")
+              : t("Перевод")}
           </span>
         </>
       ) : empty ? (
         <p className="overlay-placeholder">
-          {active ? "Ожидаю речь…" : "Субтитры появятся здесь"}
+          {active ? t("Ожидаю речь…") : t("Субтитры появятся здесь")}
         </p>
       ) : null}
     </div>
@@ -278,13 +282,15 @@ const OverlayMessage = memo(function OverlayMessage({
 }: {
   error: string;
 }) {
+  const t = useT();
   const message = useSessionSelector((s) => s.message);
   const pending = useSessionSelector((s) => s.pending >= 4);
   return error || message || pending ? (
     <small className="overlay-error">
-      {error ||
-        message ||
-        "Перевод отстаёт от речи. Проверьте сеть или выберите более быструю модель."}
+      {t.message(error || message) ||
+        t(
+          "Перевод отстаёт от речи. Проверьте сеть или выберите более быструю модель.",
+        )}
     </small>
   ) : null;
 });

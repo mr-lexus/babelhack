@@ -2,15 +2,17 @@
 
 [← Dokumentacja](README.md)
 
-`is_final` potwierdza fragment wypowiedzi. Same `speech_final` i `UtteranceEnd` nie zamykają zdania. Nowe niezależne zdanie lub 650 ms bez tekstu potwierdza prawdopodobny koniec. W innych przypadkach czas oczekiwania wynosi 1800 ms. Otwarty wynik pośredni blokuje licznik. Skróty i długie pauzy mogą zmylić tę heurystykę.
+Przetwarzanie rozpoczyna się po około 480 ms ciszy lub 10 s ciągłej mowy. SSE zwraca tekst częściami, a JSON w jednej odpowiedzi. Jeśli przetwarzanie dwusekundowej próbki trwa ponad dwie sekundy, wypróbuj mniejszy model.
+
+**Deepgram** · `is_final` potwierdza fragment wypowiedzi. Same `speech_final` i `UtteranceEnd` nie zamykają zdania. Nowe niezależne zdanie lub 650 ms bez tekstu potwierdza prawdopodobny koniec. W innych przypadkach czas oczekiwania wynosi 1800 ms. Otwarty wynik pośredni blokuje licznik. Skróty i długie pauzy mogą zmylić tę heurystykę.
 
 Po osiągnięciu 72 słów lub 600 znaków fragment kończy się na granicy potwierdzonego pakietu. Po rozłączeniu potwierdzona część trafia do tłumaczenia, a niepewna końcówka otrzymuje osobne ostrzeżenie.
 
-Wersje robocze powstają od 3 słów lub 16 znaków, w odstępach co najmniej 750 ms. OpenAI otrzymuje fragment, wcześniejszy kontekst, słownik i odpowiednią wersję roboczą. Korekta anuluje nieaktualne żądanie. Zgodna wersja robocza może zostać przyjęta jako ostateczna. Pełne słowa pojawiają się mniej więcej co 80 ms, z wyjątkiem dwóch ostatnich słów lub czterech znaków CJK. Zmieniony początek pojawia się po zakończeniu odpowiedzi.
+**SSE** · Wersje robocze powstają od 3 słów lub 16 znaków, w odstępach co najmniej 750 ms. Tłumacz otrzymuje fragment, wcześniejszy kontekst, słownik i odpowiednią wersję roboczą. Korekta anuluje nieaktualne żądanie. Zgodna wersja robocza może zostać przyjęta jako ostateczna. Pełne słowa pojawiają się mniej więcej co 80 ms, z wyjątkiem dwóch ostatnich słów lub czterech znaków CJK. Zmieniony początek pojawia się po zakończeniu odpowiedzi.
 
-Wersja robocza ma 5 s, a tłumaczenie końcowe 10 s na próbę. Po przekroczeniu czasu, błędzie sieci lub HTTP 5xx aplikacja ponawia końcowe żądanie raz po 250 ms. Pusta odpowiedź lub strumień bez `Stop` oznaczają błąd. Oznaczony oryginał pozostaje na swoim miejscu. Kolejne udane tłumaczenie usuwa ostrzeżenie.
+Wersja robocza ma 5 s, a tłumaczenie końcowe 10 s na próbę. Po przekroczeniu czasu, błędzie sieci lub HTTP 5xx aplikacja ponawia końcowe żądanie raz po 250 ms. Pusta odpowiedź lub strumień bez `finish_reason: "stop"` oznaczają błąd. Oznaczony oryginał pozostaje na swoim miejscu. Kolejne udane tłumaczenie usuwa ostrzeżenie.
 
-[transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
+[stream.rs](../../src-tauri/src/recognition/stream.rs) · [segments.rs](../../src-tauri/src/recognition/segments.rs) · [transcript.rs](../../src-tauri/src/transcript.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [translate.rs](../../src-tauri/src/translate.rs) · [runtime.rs](../../src-tauri/src/runtime.rs)
 
 ## Weryfikacja
 

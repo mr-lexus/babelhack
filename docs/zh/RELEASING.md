@@ -24,9 +24,11 @@ gh workflow run desktop.yml --ref main -f release=true
 
 等待界面测试和五种原生构建全部完成。macOS 使用 `codesign` 检查完整性，使用 `lipo` 检查架构。应用采用临时签名，未经 Apple 公证。Windows 软件包没有 Authenticode 签名。切勿将签名密钥提交到 Git。
 
-脚本收集软件包，检查版本、文件名和大小，然后生成 `SHA256SUMS.txt`。确认草稿中恰好有 12 个软件包和一个校验和文件。
+脚本收集软件包，检查版本、文件名和大小，然后生成 `SHA256SUMS.txt`。确认草稿中恰好有 17 个软件包和一个校验和文件。
 
-[scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
+12 × Babel Hack + 5 × [Babel Hack Engines](../../engines/README.md) + `SHA256SUMS.txt`
+
+[scripts/package-engines.py](../../scripts/package-engines.py) · [scripts/collect-release.py](../../scripts/collect-release.py) · [scripts/verify-release.py](../../scripts/verify-release.py)
 
 核对发布说明、通过测试的提交和 CI 结果。在可用设备上测试安装及演示。发布时将 `<version>` 替换为实际版本号。
 

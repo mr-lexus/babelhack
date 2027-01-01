@@ -2,6 +2,10 @@
 
 [← Dokumentation](README.md)
 
+## [0.9.0](releases/0.9.0.md)
+
+Separate Profile für Spracherkennung und Übersetzung unterstützen eigene Schlüssel und Gateways sowie lokale Modelle für Whisper und llama.cpp. Die Oberfläche ist in 14 Sprachen verfügbar. Die Auswahl wird unabhängig von Ausgangs- und Zielsprache gespeichert.
+
 ## [0.8.0](releases/0.8.0.md)
 
 Stabileres Verhalten bei Verbindungsabbrüchen, Archivsuche und neues Symbol. Vorhandene Profile bleiben erhalten.
